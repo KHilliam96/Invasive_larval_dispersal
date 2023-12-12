@@ -1,0 +1,342 @@
+---
+title: "Dispersal Analysis"
+author: "Kyle Hilliam"
+date: "2023-12-10"
+output: html_document
+---
+
+Code developed using R version 4.3.2 
+
+Remote code repository location: 
+
+# Aim: Import Dispersal Heatmaps and Run Analysis
+
+# To Do: 
+
+
+# Changes
+
+
+# Important Notes
+- netcdf files come from Python code
+
+# Labelling System
+- .df, .list, .dist etc at the end of an object signify what class it is
+- df with spatial information and sf or sp objects will contain the coordinate system in their name, e.g., nodes_WGS1984.sf once transformed. But will not in first instance (nodes.df)
+
+# Setup
+
+```{r setup, include=FALSE}
+# https://bookdown.org/yihui/rmarkdown/r-code.html
+knitr::opts_chunk$set(echo = FALSE, message = FALSE,
+  warnings = FALSE, error = FALSE)
+```
+
+
+```{r Packages, include = FALSE}
+## Clear the space
+rm(list = ls())             # clear memory
+
+# Packages
+library(tidyverse)
+library(ncdf4)
+library(readr)
+library(sf)
+library(rnaturalearth)
+library(raster)
+```
+
+```{r File Locations, include = FALSE}
+project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+setwd(project_directory)
+getwd()
+# Get the date
+
+output_date <- Sys.Date()
+
+# Get the location of our input data (this folder was created manually when
+# saving the data)
+
+inputs <- file.path(project_directory, "1_rawInputs")
+
+# All other folders can be created in the code (note, will only do this once)
+
+# Create a directory to store current work in progress and files created in R
+
+wip_r_directory <- file.path(project_directory, "2_codeWIP")
+
+if (!"work_in_progress_R" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(wip_r_directory)
+  
+  print("creating directory to store wip files")
+  
+} else {
+  
+  print("found existing wip directory")
+  
+}
+
+# Create a directory to store current work in progress and files created in GIS
+# software then used by this code
+
+wip_gis_directory <- file.path(project_directory, "3_nonCodeWIP")
+
+if (!"work_in_progress_GIS" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(wip_gis_directory)
+  
+  print("creating directory to store GIS wip files")
+  
+} else {
+  
+  print("found existing GIS wip directory")
+  
+}
+
+# Create a directory to store all finalised outputs
+
+processed_output_directory <- file.path(project_directory, "4_cleanOutputs")
+
+if (!"processed_outputs" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(processed_output_directory)
+  
+  print("creating directory to store outputs")
+  
+} else {
+  
+  print("found existing outputs directory")
+  
+}
+
+# Create a sub-directory to store finalised outputs by date
+
+todays_processed_output_directory <- file.path(processed_output_directory, 
+                                               paste(output_date, "4_cleanOutputs",
+                                                     sep = "_"))
+
+if (!output_date %in% basename(list.dirs(processed_output_directory))) { # Check folder has not already been created
+  
+  dir.create(todays_processed_output_directory)
+  
+  print("creating directory to store today's final outputs")
+  
+} else {
+  
+  print("found existing outputs directory")
+}
+  
+  
+figure_directory <- file.path(project_directory, "5_manuscriptFigures")
+
+if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(figure_directory)
+  
+  print("creating directory to store figures")
+  
+} else {
+  
+  print("found existing figure directory")
+  
+  
+}
+
+```
+
+# Import Data
+
+```{r Import netcdf4 file}
+heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "NZports_test_run/NZports_test_run_stats_gridded_age_heat_maps.nc"))
+
+test <- nc_open(file.path(inputs,
+                           "NZports_test_run/NZports_test_run_grid.nc"))
+print(test)
+
+print(heatmap.ncdf4)
+
+class(heatmap.ncdf4)
+names(heatmap.ncdf4$var)
+
+```
+
+```{r NZ Coastline}
+# read in shapefile
+NZ.sf <- st_read(file.path(inputs,
+                           "regional-council-2020-generalised_clipped_to_coast_NZTM_pop2018.shp"))
+```
+
+
+# Explore & Manipulate
+
+```{r Plot release Points}
+ncdf4::ncvar_get(heatmap.ncdf4, "release_points")
+release_points <- ncdf4::ncvar_get(heatmap.ncdf4, "release_points")
+class(release_points)
+
+release.df <- as.data.frame(release_points)
+release.df2 <- slice(release.df, 1:2)
+
+# convert to long format
+release.df3 <- release.df2 %>%
+  pivot_longer(cols = everything(),
+               names_to = "release_point",
+               values_to = "value")  
+# give each release_point their own row
+release_lat <- slice(release.df3, 6:10)
+class(release_lat)
+release_lat <- release_lat %>%
+  rename(lat = value)
+
+release_lon <- slice(release.df3, 1:5)
+release_lon <- release_lon %>%
+                      rename(lon = value)
+
+release.df4 <- release_lat %>%
+                      merge(release_lon, by = "release_point")
+release.sf <- st_as_sf(release.df4, 
+                       coords = c("lon", "lat"), 
+                       crs = 2193)
+
+# Create an sf object of New Zealand coastline
+nz_coastline <- ne_coastline(scale = "medium", returnclass = "sf") %>%
+  st_transform(crs = 2193)
+nz_bbox <- st_bbox(nz_coastline)
+
+plot(st_geometry(release.sf),  col = "red", pch = 16,  
+     xlim = c(1740000, 1770000),
+     ylim = c(4750000, 6150000))
+plot(st_geometry(nz_coastline), col = "black",
+     add = TRUE)
+```
+
+```{r Extract heatmap data}
+# Set the port and time step to extract
+portId <- 4
+portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
+portName <- portNames[portId]
+timeStep <- 18
+
+# Extract the lat/lon
+lat <- ncdf4::ncvar_get(heatmap.ncdf4, "y")
+lat_subset <- lat[,portId]
+length(lat_subset)
+class(lat_subset)
+
+lon <- ncdf4::ncvar_get(heatmap.ncdf4, "x")
+lon_subset <- lon[,portId]
+length(lon)
+
+# Extract the count data
+count <- ncdf4::ncvar_get(heatmap.ncdf4, "count")
+dim(count) # lat/lon/release point/time
+
+class(count)
+
+dim(count)
+# Subset the release point & time
+count_subset <- count[, , portId, timeStep]
+dim(count_subset)
+class(count_subset)
+
+```
+
+```{r Plot heatmap}
+image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"), 
+      main = paste0("Port ", portName, ", Time Step ", timeStep), 
+      xlab = "Longitude", 
+      ylab = "Latitude")
+# plot(st_geometry(NZ.sf), col = rgb(0, 0, 0, alpha = 0), add = TRUE)
+plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+
+```
+
+
+```{r Convert to Connectivity}
+count_all_particles <- ncdf4::ncvar_get(heatmap.ncdf4,
+                                        "count_all_particles") # Rows are release points, columns are time points
+
+count_all_particles_subset <- count_all_particles[portId, timeStep]
+
+# Convert count_subset to connectivity by dividing by count_all_particles_subset
+connectivity <- count_subset/count_all_particles_subset
+class(connectivity)
+
+```
+
+```{r Plot connectivity}
+image(lon_subset, lat_subset, connectivity, col = hcl.colors(20, palette = "viridis"),
+      main = paste0("Port ", portName, ", Time Step ", timeStep),
+      xlab = "Longitude",
+      ylab = "Latitude")
+# plot(st_geometry(NZ.sf), col = rgb(0, 0, 0, alpha = 0), add = TRUE)
+plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+asdasd
+```
+
+
+```{r Convert to Raster}
+connectivity2 <- t(connectivity)
+# Create a raster with the connectivity matrix/array
+raster_connectivity <- raster(connectivity2, xmn = min(lon_subset), xmx = max(lon_subset), 
+                              ymn = min(lat_subset), ymx = max(lat_subset))
+
+
+# test <- matrix(connectivity, nrow = nrow(connectivity), ncol = ncol(connectivity))
+# Set the coordinate reference system (CRS) to EPSG 2193
+crs(raster_connectivity) <- "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs "
+
+plot(raster_connectivity)
+
+# flip 
+raster_connectivity2 <- raster::flip(raster_connectivity, direction = "y")
+
+plot(raster_connectivity2, col = hcl.colors(20, palette = "viridis"))
+plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+```
+
+```{r Plot Connectivity}
+# Assuming connectivity is your matrix or array
+connectivity_values <- as.vector(connectivity)
+
+# Plot a histogram of the connectivity values
+hist(connectivity_values, col = "skyblue", main = paste0("Port ", portName, ", Time Step ", timeStep),
+     xlab = "Connectivity (Probability)", ylab = "Frequency")
+
+
+```
+
+
+# Analyse
+
+
+# Plot
+
+
+# Outputs
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
