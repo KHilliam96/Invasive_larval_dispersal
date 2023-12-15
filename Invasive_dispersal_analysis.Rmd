@@ -44,6 +44,8 @@ library(readr)
 library(sf)
 library(rnaturalearth)
 library(raster)
+library(viridis)
+
 ```
 
 ```{r File Locations, include = FALSE}
@@ -148,11 +150,9 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 # Import Data
 
 ```{r Import netcdf4 file}
-heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "NZports_test_run/NZports_test_run_stats_gridded_age_heat_maps.nc"))
+# heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "Asterias_auckland_1yr_50k/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
+heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "NZports_test_run_SOLO/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
 
-test <- nc_open(file.path(inputs,
-                           "NZports_test_run/NZports_test_run_grid.nc"))
-print(test)
 
 print(heatmap.ncdf4)
 
@@ -182,7 +182,7 @@ release.df2 <- slice(release.df, 1:2)
 release.df3 <- release.df2 %>%
   pivot_longer(cols = everything(),
                names_to = "release_point",
-               values_to = "value")  
+               values_to = "value")
 # give each release_point their own row
 release_lat <- slice(release.df3, 6:10)
 class(release_lat)
@@ -195,8 +195,8 @@ release_lon <- release_lon %>%
 
 release.df4 <- release_lat %>%
                       merge(release_lon, by = "release_point")
-release.sf <- st_as_sf(release.df4, 
-                       coords = c("lon", "lat"), 
+release.sf <- st_as_sf(release.df4,
+                       coords = c("lon", "lat"),
                        crs = 2193)
 
 # Create an sf object of New Zealand coastline
@@ -204,7 +204,7 @@ nz_coastline <- ne_coastline(scale = "medium", returnclass = "sf") %>%
   st_transform(crs = 2193)
 nz_bbox <- st_bbox(nz_coastline)
 
-plot(st_geometry(release.sf),  col = "red", pch = 16,  
+plot(st_geometry(release.sf),  col = "red", pch = 16,
      xlim = c(1740000, 1770000),
      ylim = c(4750000, 6150000))
 plot(st_geometry(nz_coastline), col = "black",
@@ -213,10 +213,12 @@ plot(st_geometry(nz_coastline), col = "black",
 
 ```{r Extract heatmap data}
 # Set the port and time step to extract
-portId <- 4
+species <- "Asterias"
+portId <- 1
+# portName <- "Auckland"
 portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
 portName <- portNames[portId]
-timeStep <- 18
+timeStep <- 9
 
 # Extract the lat/lon
 lat <- ncdf4::ncvar_get(heatmap.ncdf4, "y")
@@ -237,17 +239,21 @@ class(count)
 dim(count)
 # Subset the release point & time
 count_subset <- count[, , portId, timeStep]
+# count_subset <- count[, , timeStep]
 dim(count_subset)
 class(count_subset)
 
 ```
 
 ```{r Plot heatmap}
-image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"), 
-      main = paste0("Port ", portName, ", Time Step ", timeStep), 
-      xlab = "Longitude", 
+image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"),
+      main = paste0("Port ", portName, ", Week ", timeStep),
+      xlab = "Longitude",
       ylab = "Latitude")
-# plot(st_geometry(NZ.sf), col = rgb(0, 0, 0, alpha = 0), add = TRUE)
+# image(lon, lat, count_subset, col = hcl.colors(20, palette = "viridis"), 
+#       main = paste0("Port ", portName, ", Week ", timeStep), 
+#       xlab = "Longitude", 
+#       ylab = "Latitude")
 plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
 plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
 
@@ -259,7 +265,8 @@ count_all_particles <- ncdf4::ncvar_get(heatmap.ncdf4,
                                         "count_all_particles") # Rows are release points, columns are time points
 
 count_all_particles_subset <- count_all_particles[portId, timeStep]
-
+# count_all_particles_subset <- count_all_particles
+# count_all_particles_subset[1]
 # Convert count_subset to connectivity by dividing by count_all_particles_subset
 connectivity <- count_subset/count_all_particles_subset
 class(connectivity)
@@ -268,35 +275,59 @@ class(connectivity)
 
 ```{r Plot connectivity}
 image(lon_subset, lat_subset, connectivity, col = hcl.colors(20, palette = "viridis"),
-      main = paste0("Port ", portName, ", Time Step ", timeStep),
+      main = paste0("Port ", portName, ", Week ", timeStep),
       xlab = "Longitude",
       ylab = "Latitude")
+# image(lon, lat, connectivity, col = hcl.colors(20, palette = "viridis"),
+#       main = paste0("Port ", portName, ", Week ", timeStep),
+#       xlab = "Longitude",
+#       ylab = "Latitude")
 # plot(st_geometry(NZ.sf), col = rgb(0, 0, 0, alpha = 0), add = TRUE)
 plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
-plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
-asdasd
+plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE, legend = TRUE)
+
+# Add legend
+# legend("topright", legend = "Release", col = "orangered", pch = 16, cex = 1.25)
+# legend("topleft", legend = "Connectivity", fill = hcl.colors(20, palette = "viridis"), bty = "n")
+
 ```
 
 
 ```{r Convert to Raster}
 connectivity2 <- t(connectivity)
 # Create a raster with the connectivity matrix/array
-raster_connectivity <- raster(connectivity2, xmn = min(lon_subset), xmx = max(lon_subset), 
+raster_connectivity <- raster(connectivity2, xmn = min(lon_subset), xmx = max(lon_subset),
                               ymn = min(lat_subset), ymx = max(lat_subset))
+# raster_connectivity <- raster(connectivity2, xmn = min(lon), xmx = max(lon), 
+#                               ymn = min(lat), ymx = max(lat))
 
-
-# test <- matrix(connectivity, nrow = nrow(connectivity), ncol = ncol(connectivity))
 # Set the coordinate reference system (CRS) to EPSG 2193
 crs(raster_connectivity) <- "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs "
-
+crs(raster_connectivity)
 plot(raster_connectivity)
 
 # flip 
 raster_connectivity2 <- raster::flip(raster_connectivity, direction = "y")
+crs(raster_connectivity2) <- "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs "
 
-plot(raster_connectivity2, col = hcl.colors(20, palette = "viridis"))
-plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
-plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+# plot(raster_connectivity2, col = hcl.colors(20, palette = "viridis"))
+# plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+# plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+
+extent(raster_connectivity2)
+# Plot raster connectivity using terra plotting functions with viridis color palette
+terra::plot(raster_connectivity2, 
+  main = paste0("Port ", portName, ", Week ", timeStep), 
+  # col = c("white", viridis(20)),  # White for 0 values, viridis colors for positive values
+  col = viridis(20),  # White for 0 values, viridis colors for positive values
+  legend = TRUE)
+
+# Add the NZ.sf object to the plot
+terra::plot(NZ.sf, col = "gray90", add = TRUE)
+
+# Add the release points from release.sf
+terra::points(release.sf, pch = 16, col = "orangered", cex = 1.25)
+
 ```
 
 ```{r Plot Connectivity}
@@ -310,33 +341,65 @@ hist(connectivity_values, col = "skyblue", main = paste0("Port ", portName, ", T
 
 ```
 
+Make sure connectivity columns add close to 1
 
 # Analyse
+
+## Calculate extent of connectivity
+
+```{r Convert raster cells to points}
+tabulate(values(raster_connectivity2))
+# convert raster cells with positive values to points in an sf object
+connectivity.sp <- raster::rasterToPoints(raster_connectivity2, spatial = TRUE)
+
+connectivity.sf <- sf::st_as_sf(connectivity.sp)
+connectivity.sf2 <- connectivity.sf %>%
+                                  dplyr::filter(layer > 0)
+head(connectivity.sf2)
+plot(connectivity.sf2)
+
+```
+
+```{r Calculate convex hull area}
+multi_subset_points <- sf::st_union(connectivity.sf2)
+dispersal_convex_hull         <- sf::st_convex_hull(multi_subset_points)
+dispersal_area      <- sf::st_area(dispersal_convex_hull)
+dispersal_km <- dispersal_area/1000000
+dispersal_km <- round(dispersal_km, 0)
+dispersal_convex_hull <- sf::st_transform(dispersal_convex_hull, 2193)
+crs(dispersal_convex_hull)
+
+
+NZ.sf <- sf::st_transform(NZ.sf, 2193)
+ # Plot the convex hull
+ggplot() +
+  geom_sf(data = NZ.sf, 
+          color = "lightgrey") +
+  geom_sf(data = dispersal_convex_hull,
+          fill = "orange",
+          alpha = 0.5,
+          color = "darkorange") + 
+  geom_sf(data = release.sf,
+          color = "blue",
+           size = 3) +# increase point size 
+  ggtitle(paste0("Port ", portName, ", Week ", timeStep)) +
+  labs(x = "Lon", y = "Lat") +
+  theme_classic() +
+  # guides(fill = "none") +
+  coord_sf(xlim = st_bbox(dispersal_convex_hull)[c(1, 3)], ylim = st_bbox(dispersal_convex_hull)[c(2, 4)]) +
+   annotate("text", x = mean(st_bbox(dispersal_convex_hull)[c(1, 3)]), y = mean(st_bbox(dispersal_convex_hull)[c(2, 4)]),
+           label = paste0(dispersal_km, " km^2"), color = "black", hjust = 0.5, vjust = -0.5)
+
+ggsave(file.path(processed_output_directory, "Asterias/",
+                 paste0(species, "_", portName,"_ConvexHull_", "week_", timeStep, ".png")), width = 6, height = 6, dpi = 300)
+
+```
 
 
 # Plot
 
 
 # Outputs
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
