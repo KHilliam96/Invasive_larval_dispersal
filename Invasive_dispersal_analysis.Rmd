@@ -436,6 +436,9 @@ plot(raster_connectivity.list[[5]][[4]])
 # Plot
 
 ```{r Plot raster connectivity}
+# split release.sf into list of each point
+release.list <- split(release.sf, release.sf$release_point)
+
 # Create empty list
 raster_plot.list <- list()
 release_point <- 1
@@ -465,7 +468,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
     tmap::tmap_save(heatmap_plot.list[[week]],
                     filename = file.path(processed_output_directory, species, "/",
                                          paste0(release_points[release_point], "_week_", week, "_heatMap.png")),
-                    width = 8, height = 6, units = "in", dpi = 300)
+                    width = 6, height = 6, units = "in", dpi = 300)
 
     print(paste0("Saved ", species, " ", release_points[release_point], "_week_", week, "_heatMap.png"))
   }
@@ -475,7 +478,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
   tmap_save(combined_heatmap.plot,
             filename = file.path(processed_output_directory, species, "/",
                                  paste0(release_points[release_point], "_heatMap.png")),
-            width = 12, height = 10, units = "in", dpi = 300)
+            width = 12, height = 12, units = "in", dpi = 300)
 
   print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap.png"))
 }
@@ -484,12 +487,51 @@ for (release_point in seq_along(raster_connectivity.list)) {
 ```
 
 ```{r Plot Connectivity}
-# Assuming connectivity is your matrix or array
-connectivity_values <- as.vector(connectivity)
+# split release.sf into list of each point
+release.list <- split(release.sf, release.sf$release_point)
 
-# Plot a histogram of the connectivity values
-hist(connectivity_values, col = "skyblue", main = paste0("Port ", portName, ", Time Step ", timeStep),
-     xlab = "Connectivity (Probability)", ylab = "Frequency")
+# run nested for loop to plot connectivity for each release point and time step then multiplot
+
+connectivity_multiplot <- list()
+for (release_point in seq_along(connectivity.list)) {
+  
+  
+  connectivity_plots.list <- list()
+  
+  
+  # Iterate over time steps
+  for (week in 1:dim(count)[4]) {
+    
+    connectivity_values   <- as.data.frame(connectivity.list[[release_point]][[week]])
+    connectivity_values2  <- reshape2::melt(connectivity_values)
+    
+    # Plot
+    connectivity_plots.list[[week]] <- ggplot(connectivity_values2, aes(value)) +
+                  geom_histogram(color = "black", fill = "skyblue", 
+                                 alpha = 0.7) +
+                  labs(title = paste0("Port ", release_points[release_point], ", Week ", week),
+                       x = "Connectivity (Probability)",
+                       y = "Frequency") +
+                  theme_classic()
+    
+    
+  }
+  
+  # create multiplot from extent_plot.list
+  connectivity_multiplot[[release_point]] <- grid.arrange(grobs = connectivity_plots.list,
+                                                            ncol = 2)
+  connectivity_multiplot[[release_point]]
+  
+  # Save multiplot
+  ggsave(file.path(processed_output_directory, species, "/",
+                   paste0(release_points[release_point], "_multiPlot_connectivity.png")),
+         plot = connectivity_multiplot[[release_point]],
+         width = 12, height = 12, dpi = 300)
+  
+  print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity.png"))
+
+  
+  }
 
 
 ```
@@ -499,9 +541,6 @@ Make sure connectivity columns add close to 1
 ## Calculate extent of connectivity
 
 ```{r Calculate convex hull area}
-# split release.sf into list of each point
-release.list <- split(release.sf, release.sf$release_point)
-
 # Iterate over release points
 for (release_point in seq_along(raster_connectivity.list)) {
   
@@ -595,7 +634,8 @@ for (release_point in seq_along(raster_connectivity.list)) {
   # Save multiplot
   ggsave(file.path(processed_output_directory, species, "/",
                    paste0(release_points[release_point], "_multiPlot_ConvexHull", ".png")),
-         plot = multiplot)
+         plot = multiplot,
+         width = 12, height = 12, dpi = 300)
   
 }
 
