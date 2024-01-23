@@ -256,7 +256,7 @@ class(count_subset)
 
 
 ```{r}
-# Assuming count is your array
+objects_before <- ls()# Assuming count is your array
 # Dimensions: 221 219 5 4
 
 # Create an empty list to store results
@@ -288,6 +288,22 @@ for (release_point in release_points) {
 result_list[[1]]
 names(result_list)
 test <- result_list[[1]][[1]]
+
+# List all objects in the environment after running the chunk
+    # Get the list of objects after running the chunk
+    objects_after <- ls()
+    
+    # Specify objects to keep
+    objects_to_keep <- c("result_list", "release_points")
+    
+    # Identify objects created within the chunk
+    objects_created_within_chunk <- objects_after[!(objects_after %in% c(objects_before, objects_to_keep))]
+    
+    # Remove objects created within the chunk
+    if (length(objects_created_within_chunk) > 0) {
+      rm(list = objects_created_within_chunk)
+    }
+
 ```
 
 
@@ -385,16 +401,16 @@ dim(count)[4] == sapply(connectivity.list, length) # check number of weeks for e
 
 
 ```{r Plot connectivity}
-# image(lon_subset, lat_subset, connectivity, col = hcl.colors(20, palette = "viridis"),
-#       main = paste0("Port ", portName, ", Week ", timeStep),
-#       xlab = "Longitude",
-#       ylab = "Latitude")
-# plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
-# plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE, legend = TRUE)
+image(lon_subset, lat_subset, connectivity, col = hcl.colors(20, palette = "viridis"),
+      main = paste0("Port ", portName, ", Week ", timeStep),
+      xlab = "Longitude",
+      ylab = "Latitude")
+plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE, legend = TRUE)
 
 # Add legend
-# legend("topright", legend = "Release", col = "orangered", pch = 16, cex = 1.25)
-# legend("topleft", legend = "Connectivity", fill = hcl.colors(20, palette = "viridis"), bty = "n")
+legend("topright", legend = "Release", col = "orangered", pch = 16, cex = 1.25)
+legend("topleft", legend = "Connectivity", fill = hcl.colors(20, palette = "viridis"), bty = "n")
 
 ```
 
@@ -514,8 +530,7 @@ for (release_point in seq_along(connectivity.list)) {
                        y = "Frequency") +
                   theme_classic()
     
-    
-  }
+      }
   
   # create multiplot from extent_plot.list
   connectivity_multiplot[[release_point]] <- grid.arrange(grobs = connectivity_plots.list,
