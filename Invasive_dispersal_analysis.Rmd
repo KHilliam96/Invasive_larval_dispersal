@@ -354,8 +354,6 @@ plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TR
 # }
 ```
 
-
-
 ```{r Convert to Connectivity}
 count_all_particles <- ncdf4::ncvar_get(heatmap.ncdf4,
                                         "count_all_particles") # Rows are release points, columns are time points
@@ -556,6 +554,9 @@ Make sure connectivity columns add close to 1
 ## Calculate extent of connectivity
 
 ```{r Calculate convex hull area}
+
+stats.list <- list()
+
 # Iterate over release points
 for (release_point in seq_along(raster_connectivity.list)) {
   
@@ -573,6 +574,8 @@ for (release_point in seq_along(raster_connectivity.list)) {
   lon_max <- max(lon_subset)
   
   release_point.sf <- release.list[[release_point]]
+  
+  stats_inner.list <- list()
   
   # Iterate over time steps
   for (week in 1:dim(count)[4]) {
@@ -610,6 +613,11 @@ for (release_point in seq_along(raster_connectivity.list)) {
     max_distance <- max(distances)
     max_distance_km <- max_distance/1000
     
+    # Compile stats
+    stats_inner.list[[week]] <- cbind(release_points[release_point], week, dispersal_km,max_distance_km )
+
+    stats_inner.list[[week]] <- as.data.frame(stats_inner.list[[week]])
+    
     # Plot the convex hull
     extent_plot.list[[week]] <-  ggplot() +
           geom_sf(data = NZ.sf, fill = "lightgrey", color = "gray20") +
@@ -641,6 +649,10 @@ for (release_point in seq_along(raster_connectivity.list)) {
 
   }
   
+  # Append the inner list to the outer list
+  # stats.list <- c(stats.list, list(stats_inner.list))
+  stats.list[[release_point]] <- do.call(rbind, stats_inner.list)
+  
   # create multiplot from extent_plot.list
   multiplot <- grid.arrange(grobs = extent_plot.list,
                             ncol = 2)
@@ -654,7 +666,43 @@ for (release_point in seq_along(raster_connectivity.list)) {
   
 }
 
+  # Bind together stats
+  stats.df <- do.call(rbind, stats.list)
 
+  stats.df <- stats.df %>%
+                      rename(release_point = V1)
+  
+write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats.csv"))))
+
+
+```
+
+# Spatial Structure of Dispersal Shadow
+
+```{r}
+# Pull test data
+test.raster <- raster_connectivity.list[[5]][[4]]
+class(test.raster)
+plot(test.raster)
+
+
+extent(test.raster) # Gives the NZTM coords
+
+cellStats(test.raster, max)
+
+cellStats(test.raster, min)
+
+cellStats(raster_connectivity.list[[5]][[4]], mean)
+
+cellStats(raster_connectivity.list[[5]][[1]], mean)
+
+cellStats(raster_connectivity.list[[5]][[2]], mean)
+
+
+cellStats(brick(raster_connectivity.list[[5]][[1]], raster_connectivity.list[[5]][[2]], raster_connectivity.list[[5]][[3]], raster_connectivity.list[[5]][[4]]), mean)
+
+
+raster_stack <- stack(raster_connectivity.list[[5]][[1]], raster_connectivity.list[[5]][[2]], raster_connectivity.list[[5]][[3]], raster_connectivity.list[[5]][[4]])  # Add your raster layers
 
 ```
 
