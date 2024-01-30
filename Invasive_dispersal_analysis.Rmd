@@ -155,7 +155,6 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "Asterias_auckland_1yr_50k/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
 heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_1yr_200pul_500km/charybdis_1yr_200pul_500km_stats_gridded_age_heat_maps.nc"))
 
-
 print(heatmap.ncdf4)
 
 class(heatmap.ncdf4)
@@ -172,12 +171,23 @@ NZ.sf <- st_read(file.path(inputs,
 
 # Explore & Manipulate
 
+```{r Set Up Run Info}
+# Set the port and time step to extract
+species <- "Charybdis" # Genus of species
+portId <- 5 # Number of release points
+# portName <- "Auckland"
+portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland") # release point names
+portName <- portNames[portId]
+timeStep <- 4 # number of weeks
+```
+
+
 ```{r Plot release Points}
 ncdf4::ncvar_get(heatmap.ncdf4, "release_points")
-release_points <- ncdf4::ncvar_get(heatmap.ncdf4, "release_points")
-class(release_points)
+release_points_coords <- ncdf4::ncvar_get(heatmap.ncdf4, "release_points")
+class(release_points_coords)
 
-release.df <- as.data.frame(release_points)
+release.df <- as.data.frame(release_points_coords)
 release.df2 <- slice(release.df, 1:2)
 
 # convert to long format
@@ -186,7 +196,7 @@ release.df3 <- release.df2 %>%
                names_to = "release_point",
                values_to = "value")
 # give each release_point their own row
-release_lat <- slice(release.df3, 6:10)
+release_lat <- slice(release.df3, 6:10) # Need to change this so it isn't affected by the number of release points
 class(release_lat)
 release_lat <- release_lat %>%
   rename(lat = value)
@@ -204,8 +214,8 @@ release.sf <- st_as_sf(release.df4,
 # Create an sf object of New Zealand coastline
 nz_coastline <- ne_coastline(scale = "medium", returnclass = "sf") %>%
   st_transform(crs = 2193)
-nz_bbox <- st_bbox(nz_coastline)
 
+# Plot to check things line up
 plot(st_geometry(release.sf),  col = "red", pch = 16,
      xlim = c(1740000, 1770000),
      ylim = c(4750000, 6150000))
@@ -214,14 +224,6 @@ plot(st_geometry(nz_coastline), col = "black",
 ```
 
 ```{r Extract heatmap data}
-# Set the port and time step to extract
-species <- "Charybdis"
-portId <- 5
-# portName <- "Auckland"
-portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
-portName <- portNames[portId]
-timeStep <- 4
-
 # Extract the lat/lon
 lat <- ncdf4::ncvar_get(heatmap.ncdf4, "y")
 lat_subset <- lat[,portId]
@@ -246,28 +248,19 @@ count_subset <- count[, , portId, timeStep]
 dim(count_subset)
 class(count_subset)
 
-# Figure out how to convert to a list
-# count_subset_list <- as.list(count_subset)
-# 
-# print(count_subset_list)
-
-
 ```
 
 
-```{r}
-objects_before <- ls()# Assuming count is your array
-# Dimensions: 221 219 5 4
-
+```{r Pull results}
 # Create an empty list to store results
-result_list <- list()
+result.list <- list()
 release_points <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
 
 # Iterate over release points
 for (release_point in release_points) {
   
   # Create a list for the current release point
-  release_point_list <- list()
+  release_point.list <- list()
   
   # Iterate over time steps
   for (week in 1:dim(count)[4]) {  # run the for across all weeks - 4th value in dim(count)
@@ -276,33 +269,18 @@ for (release_point in release_points) {
     data <- count[, , match(release_point, release_points), week]
     
     # Add the data to the list for the current time step
-    release_point_list[[paste0("week_", week)]] <- data
+    release_point.list[[paste0("week_", week)]] <- data
   }
   
   # Add the list for the current release point to the result list
-  result_list[[paste0("ReleasePoint_", release_point)]] <- release_point_list
+  result.list[[paste0("ReleasePoint_", release_point)]] <- release_point.list
 }
 
-# Now result_list contains the nested lists as described
+# Now result.list contains the nested lists as described
 
-result_list[[1]]
-names(result_list)
-test <- result_list[[1]][[1]]
-
-# List all objects in the environment after running the chunk
-    # Get the list of objects after running the chunk
-    objects_after <- ls()
-    
-    # Specify objects to keep
-    objects_to_keep <- c("result_list", "release_points")
-    
-    # Identify objects created within the chunk
-    objects_created_within_chunk <- objects_after[!(objects_after %in% c(objects_before, objects_to_keep))]
-    
-    # Remove objects created within the chunk
-    if (length(objects_created_within_chunk) > 0) {
-      rm(list = objects_created_within_chunk)
-    }
+result.list[[1]]
+names(result.list)
+test <- result.list[[1]][[1]]
 
 ```
 
@@ -315,43 +293,6 @@ image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viri
 plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
 plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
 
-```
-
-```{r}
-# # Extract the lat/lon
-# lat <- ncdf4::ncvar_get(heatmap.ncdf4, "y")
-# lon <- ncdf4::ncvar_get(heatmap.ncdf4, "x")
-# 
-# # Set up the layout for the multiplot
-# par(mfrow = c(5, 4), mar = c(4, 4, 2, 1))
-# 
-# # Iterate over release points
-# for (release_point in 1:5) {
-#   
-#   lat_subset <- lat[,release_point]
-#   lon_subset <- lon[,release_point]
-# 
-#   # Iterate over time steps
-#   for (time_step in 1:dim(count)[4]) {
-#     
-#     # Get the data for the current release point and time step
-#     # data <- result_list[[paste0("week_", week)]][[paste0("TimeStep_", week)]]
-#     
-#     # Get the portName and lon_subset, lat_subset from your data (replace with actual data extraction)
-#     portName <- paste("Port", week)
-#     count_subset <- data[, 3]  # Replace with the appropriate column index for count
-#     
-#     # Create the plot
-#     image(lon_subset, lat_subset, result_list[[release_point]][[time_step]], col = hcl.colors(20, palette = "viridis"),
-#           main = paste0(portName, ", Week ", time_step),
-#           xlab = "Longitude",
-#           ylab = "Latitude")
-#     
-#     # Add background maps
-#     plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
-#     plot(st_geometry(release.sf), col = "orangered", pch = 16, cex = 1.25, add = TRUE)
-#   }
-# }
 ```
 
 ```{r Convert to Connectivity}
@@ -372,7 +313,7 @@ class(connectivity)
 connectivity.list <- vector("list", length = 5)
 
 # Iterate over release points
-for (release_point in seq_along(result_list)) {
+for (release_point in seq_along(result.list)) {
   
   # Create a list for the current release point
   connectivity.list[[release_point]] <- vector("list", length = 4)
@@ -383,7 +324,15 @@ for (release_point in seq_along(result_list)) {
     count_all_particles_subset <- count_all_particles[release_point, week]
     
     # Ensure that the nested list is created before assigning values
-    connectivity.list[[release_point]][[week]] <- result_list[[paste0("ReleasePoint_", release_points[release_point])]][[paste0("week_", week)]] / count_all_particles_subset
+    connectivity.list[[release_point]][[week]] <- result.list[[paste0("ReleasePoint_",                release_points[release_point])]][[paste0("week_", week)]] / count_all_particles_subset
+    
+    connectivity.list[[release_point]][[week]] <- result.list[[release_point]][[week]] / count_all_particles_subset
+    
+    
+    # Assign names to the nested list
+    names(connectivity.list) <- names(result.list)
+    names(connectivity.list[[release_point]]) <- names(result.list[[release_point]])
+    
   }
   
 }
@@ -424,23 +373,23 @@ for (release_point in seq_along(connectivity.list)) {
   lon_subset <- lon[, release_point]
   
   # Create a list for the current release point
-  release_point_list <- list()
+  release_point.list <- list()
   
   # Iterate over time steps
   for (week in 1:dim(count)[4]) {
     
     connectivity2 <- t(connectivity.list[[release_point]][[week]])
-    raster_obj <- raster(connectivity2, xmn = min(lon_subset), xmx = max(lon_subset),
+    raster_obj    <- raster(connectivity2, xmn = min(lon_subset), xmx = max(lon_subset),
                          ymn = min(lat_subset), ymx = max(lat_subset))
-    raster_obj2 <- raster::flip(raster_obj, direction = "y")
+    raster_obj2   <- raster::flip(raster_obj, direction = "y")
     crs(raster_obj2) <- "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs "
 
     # Add the raster to the list for the current week
-    release_point_list[[paste0("week_", week)]] <- raster_obj2
+    release_point.list[[paste0("week_", week)]] <- raster_obj2
   }
   
   # Add the list for the current release point to the result list
-  raster_connectivity.list[[paste0("ReleasePoint_", release_point)]] <- release_point_list
+  raster_connectivity.list[[paste0("ReleasePoint_", release_point)]] <- release_point.list
 }
 
 raster_connectivity.list
@@ -455,7 +404,7 @@ release.list <- split(release.sf, release.sf$release_point)
 
 # Create empty list
 raster_plot.list <- list()
-release_point <- 1
+# release_point <- 1
 # Iterate over release points
 for (release_point in seq_along(raster_connectivity.list)) {
 
@@ -546,7 +495,6 @@ for (release_point in seq_along(connectivity.list)) {
   
   }
 
-
 ```
 
 Make sure connectivity columns add close to 1
@@ -587,8 +535,6 @@ for (release_point in seq_along(raster_connectivity.list)) {
     connectivity.sp   <- raster::rasterToPoints(raster_connectivity, spatial = TRUE)
     
     connectivity.sf   <- sf::st_as_sf(connectivity.sp)
-    # connectivity.sf2  <- connectivity.sf %>%
-    #                                   dplyr::filter(layer > 0) # Can probably swap this to function on the raster object rather than convert to sf first, swapping 0 to NA then convert.
     
     multi_subset_points   <- sf::st_union(connectivity.sf)
     dispersal_convex_hull <- sf::st_convex_hull(multi_subset_points)
@@ -597,7 +543,6 @@ for (release_point in seq_along(raster_connectivity.list)) {
     dispersal_km          <- round(dispersal_km, 0)
     dispersal_convex_hull <- sf::st_transform(dispersal_convex_hull, 2193)
     crs(dispersal_convex_hull)
-    
     
     NZ.sf <- sf::st_transform(NZ.sf, 2193)
     
@@ -615,7 +560,6 @@ for (release_point in seq_along(raster_connectivity.list)) {
     
     # Compile stats
     stats_inner.list[[week]] <- cbind(release_points[release_point], week, dispersal_km,max_distance_km )
-
     stats_inner.list[[week]] <- as.data.frame(stats_inner.list[[week]])
     
     # Plot the convex hull
@@ -650,7 +594,6 @@ for (release_point in seq_along(raster_connectivity.list)) {
   }
   
   # Append the inner list to the outer list
-  # stats.list <- c(stats.list, list(stats_inner.list))
   stats.list[[release_point]] <- do.call(rbind, stats_inner.list)
   
   # create multiplot from extent_plot.list
@@ -666,14 +609,12 @@ for (release_point in seq_along(raster_connectivity.list)) {
   
 }
 
-  # Bind together stats
+  # Bind together stats list
   stats.df <- do.call(rbind, stats.list)
-
   stats.df <- stats.df %>%
                       rename(release_point = V1)
   
 write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats.csv"))))
-
 
 ```
 
@@ -703,6 +644,8 @@ cellStats(brick(raster_connectivity.list[[5]][[1]], raster_connectivity.list[[5]
 
 
 raster_stack <- stack(raster_connectivity.list[[5]][[1]], raster_connectivity.list[[5]][[2]], raster_connectivity.list[[5]][[3]], raster_connectivity.list[[5]][[4]])  # Add your raster layers
+
+
 
 ```
 
