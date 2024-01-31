@@ -153,7 +153,8 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 
 ```{r Import netcdf4 file}
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "Asterias_auckland_1yr_50k/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
-heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_1yr_200pul_500km/charybdis_1yr_200pul_500km_stats_gridded_age_heat_maps.nc"))
+# heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_1yr_200pul_500km/charybdis_1yr_200pul_500km_stats_gridded_age_heat_maps.nc"))
+heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "releaseTRIAL_charybdis_1yr_10pul_250km/releaseTRIAL_charybdis_1yr_10pul_250km_stats_gridded_age_heat_maps.nc"))
 
 print(heatmap.ncdf4)
 
@@ -168,6 +169,43 @@ NZ.sf <- st_read(file.path(inputs,
                            "regional-council-2020-generalised_clipped_to_coast_NZTM_pop2018.shp"))
 ```
 
+# Dispersal Node information
+
+```{r Import Nodes}
+condesned_nodes.df <- read.csv(file.path(inputs, "Nodes_condensed_V3.csv"))
+```
+
+Release Points: Lat/Lon picked from google maps
+1.	Bay of Islands: -35.27076, 174.10454
+2.	Whangarei: -35.82864, 174,48577 Northport
+3.	Auckland (Waitemata): -36.83474, 174.77395
+4.	Great Barrier Island: Tryphena Harbour  -36.31774, 175.48463 
+5.	Tauranga: -37.65516, 176.17783
+6.	Gisborne: -38.67799, 178.01451
+7.	Taranaki: -39.05710, 174.04109
+8.	Napier: -39.48162, 176.89370
+9.	Wellington: -41.28421, 174.79028
+10.	Picton: -41.26331, 174.02158
+1.	Nelson: -41.25757, 173.27074
+12.	Lyttleton: -43.61146, 172.71692
+13.	Timaru: -44.38661, 171.26325
+14.	Dunedin (Port Chalmers): -45.81108, 170.62899
+15.	Bluff:  -46.59581, 168.34934
+
+
+```{r Pull lat/lon}
+condensed_nodes.df2 <- condesned_nodes.df %>%
+                                        dplyr::filter(Country == "NZ")
+
+# Target IDs
+release_nID <- c(1039, 334, 28, 560, 898, 378, 316, 373, 381, 609, 567, 432, 167, 54, 573)
+
+release_ll.df <- condensed_nodes.df2 %>%
+                                    filter(nID %in% release_nID)
+release_ll.df 
+```
+
+
 
 # Explore & Manipulate
 
@@ -175,8 +213,11 @@ NZ.sf <- st_read(file.path(inputs,
 # Set the port and time step to extract
 species <- "Charybdis" # Genus of species
 portId <- 5 # Number of release points
-# portName <- "Auckland"
-portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland") # release point names
+# portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland") # release point names
+
+portId <- 15 # Number of release points
+portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Bluff")
+
 portName <- portNames[portId]
 timeStep <- 4 # number of weeks
 ```
@@ -196,12 +237,12 @@ release.df3 <- release.df2 %>%
                names_to = "release_point",
                values_to = "value")
 # give each release_point their own row
-release_lat <- slice(release.df3, 6:10) # Need to change this so it isn't affected by the number of release points
+release_lat <- slice(release.df3, 16:30) # Need to change this so it isn't affected by the number of release points
 class(release_lat)
 release_lat <- release_lat %>%
   rename(lat = value)
 
-release_lon <- slice(release.df3, 1:5)
+release_lon <- slice(release.df3, 1:15)
 release_lon <- release_lon %>%
                       rename(lon = value)
 
@@ -254,8 +295,8 @@ class(count_subset)
 ```{r Pull results}
 # Create an empty list to store results
 result.list <- list()
-release_points <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
-
+# release_points <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
+release_points <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Invercargill")
 # Iterate over release points
 for (release_point in release_points) {
   
@@ -310,7 +351,7 @@ class(connectivity)
 
 ```{r Convert to Connectivit List}
 # create empty list to capture output
-connectivity.list <- vector("list", length = 5)
+connectivity.list <- vector("list", length = portId)
 
 # Iterate over release points
 for (release_point in seq_along(result.list)) {
@@ -430,20 +471,20 @@ for (release_point in seq_along(raster_connectivity.list)) {
     # Save the plot as a PNG file
     tmap::tmap_save(heatmap_plot.list[[week]],
                     filename = file.path(processed_output_directory, species, "/",
-                                         paste0(release_points[release_point], "_week_", week, "_heatMap.png")),
+                                         paste0(release_points[release_point], "_week_", week, "_heatMap_TEST.png")),
                     width = 6, height = 6, units = "in", dpi = 300)
 
-    print(paste0("Saved ", species, " ", release_points[release_point], "_week_", week, "_heatMap.png"))
+    print(paste0("Saved ", species, " ", release_points[release_point], "_week_", week, "_heatMap_TEST.png"))
   }
 
   # Plot the combined heatmap
   combined_heatmap.plot <- tmap_arrange(heatmap_plot.list, nrow = 2, ncol = 2)
   tmap_save(combined_heatmap.plot,
             filename = file.path(processed_output_directory, species, "/",
-                                 paste0(release_points[release_point], "_heatMap.png")),
+                                 paste0(release_points[release_point], "_heatMap_TEST.png")),
             width = 12, height = 12, units = "in", dpi = 300)
 
-  print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap.png"))
+  print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_TEST.png"))
 }
 
 
@@ -486,11 +527,11 @@ for (release_point in seq_along(connectivity.list)) {
   
   # Save multiplot
   ggsave(file.path(processed_output_directory, species, "/",
-                   paste0(release_points[release_point], "_multiPlot_connectivity.png")),
+                   paste0(release_points[release_point], "_multiPlot_connectivity_TEST.png")),
          plot = connectivity_multiplot[[release_point]],
          width = 12, height = 12, dpi = 300)
   
-  print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity.png"))
+  print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_TEST.png"))
 
   
   }
@@ -586,10 +627,10 @@ for (release_point in seq_along(raster_connectivity.list)) {
     
     # Save the plot
     ggsave(file.path(processed_output_directory, species, "/",
-                     paste0(release_points[release_point], "_week_", week, "_ConvexHull", ".png")),
+                     paste0(release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")),
            width = 6, height = 6, dpi = 300)
     # 
-    print(paste0("Saved ", paste0(species, " ", release_points[release_point], "_week_", week, "_ConvexHull", ".png")))
+    print(paste0("Saved ", paste0(species, " ", release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")))
 
   }
   
@@ -603,7 +644,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
   
   # Save multiplot
   ggsave(file.path(processed_output_directory, species, "/",
-                   paste0(release_points[release_point], "_multiPlot_ConvexHull", ".png")),
+                   paste0(release_points[release_point], "_multiPlot_ConvexHull", "_TEST.png")),
          plot = multiplot,
          width = 12, height = 12, dpi = 300)
   
@@ -612,9 +653,12 @@ for (release_point in seq_along(raster_connectivity.list)) {
   # Bind together stats list
   stats.df <- do.call(rbind, stats.list)
   stats.df <- stats.df %>%
-                      rename(release_point = V1)
+                      rename(release_point = V1) %>%
+                      mutate(max_distance_km = as.numeric(max_distance_km),
+                             dispersal_km = as.numeric(dispersal_km),
+                             max_distance_km = base::round(max_distance_km, digits = 2))
   
-write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats.csv"))))
+# write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats.csv"))))
 
 ```
 
