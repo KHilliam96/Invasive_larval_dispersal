@@ -402,7 +402,6 @@ legend("topleft", legend = "Connectivity", fill = hcl.colors(20, palette = "viri
 
 ```
 
-
 ```{r Convert to Raster}
 # Create empty list
 raster_connectivity.list <- list()
@@ -437,6 +436,32 @@ raster_connectivity.list
 plot(raster_connectivity.list[[5]][[4]])
 ```
 
+```{r Get the max value in the connectivity rasters for plotting}
+# Create an empty vector to store max values
+max_values <- numeric(length(raster_connectivity.list))
+
+# Loop through the list and find the max value for each raster
+for (release_point in seq_along(raster_connectivity.list)) {
+  
+  max_values_inner.list <- list()
+  for (week in 1:dim(count)[4]) {
+    
+  raster <- raster_connectivity.list[[release_point]][[week]]
+  max_values_inner.list[[week]] <- cellStats(raster, "max")
+  }
+  max_values_inner.df <- do.call(rbind, max_values_inner.list)
+  max_values[[release_point]] <- max(max_values_inner.df)
+  
+  print(max_values)
+}
+
+# Print the max values
+print(max_values)
+raster_max <- max(max_values)
+raster_max
+```
+
+
 # Plot
 
 ```{r Plot raster connectivity}
@@ -445,6 +470,7 @@ release.list <- split(release.sf, release.sf$release_point)
 
 # Create empty list
 raster_plot.list <- list()
+combined_heatmap.plot <- list()
 # release_point <- 1
 # Iterate over release points
 for (release_point in seq_along(raster_connectivity.list)) {
@@ -456,30 +482,32 @@ for (release_point in seq_along(raster_connectivity.list)) {
   for (week in 1:dim(count)[4]) {
 
     # Convert all of the cells with 0 value into NAs
-  raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA))
+    raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA))
   
     # Plot
     heatmap_plot.list[[week]] <- tm_shape(raster_connectivity) +
-      tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis", legend.show = TRUE) +
-      tm_layout(main.title = paste0("Port ", release_points[release_point], ", Week ", week)) +
-      tm_shape(NZ.sf) +
-        tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
-        tm_borders(lwd = 0.5, col = "gray20") +
-      tm_shape(release_point.sf) +
-        tm_dots(col = "blue", size = 0.75)
+            tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis", legend.show = TRUE) +
+            # tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis", 
+            #             breaks = seq(0, raster_max, length.out = 10), legend.show = TRUE) + 
+            tm_layout(main.title = paste0("Port ", release_points[release_point], ", Week ", week)) +
+            tm_shape(NZ.sf) +
+              tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
+              tm_borders(lwd = 0.5, col = "gray20")# +
+            # tm_shape(release_point.sf) +
+            #   tm_dots(col = "blue", size = 0.5)
 
     # Save the plot as a PNG file
-    tmap::tmap_save(heatmap_plot.list[[week]],
-                    filename = file.path(processed_output_directory, species, "/",
-                                         paste0(release_points[release_point], "_week_", week, "_heatMap_TEST.png")),
-                    width = 6, height = 6, units = "in", dpi = 300)
-
-    print(paste0("Saved ", species, " ", release_points[release_point], "_week_", week, "_heatMap_TEST.png"))
+# tmap::tmap_save(heatmap_plot.list[[week]],
+#                 filename = file.path(processed_output_directory, species, "/",
+#                                      paste0(release_points[release_point], "_week_", week, "_heatMap_TEST.png")),
+#                 width = 6, height = 6, units = "in", dpi = 300)
+# 
+#     print(paste0("Saved ", species, " ", release_points[release_point], "_week_", week, "_heatMap_TEST.png"))
   }
 
   # Plot the combined heatmap
-  combined_heatmap.plot <- tmap_arrange(heatmap_plot.list, nrow = 2, ncol = 2)
-  tmap_save(combined_heatmap.plot,
+  combined_heatmap.plot[[release_point]] <- tmap::tmap_arrange(heatmap_plot.list, nrow = 2, ncol = 2) # Need to change this for differing weeks
+  tmap_save(combined_heatmap.plot[[release_point]],
             filename = file.path(processed_output_directory, species, "/",
                                  paste0(release_points[release_point], "_heatMap_TEST.png")),
             width = 12, height = 12, units = "in", dpi = 300)
@@ -629,7 +657,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
     ggsave(file.path(processed_output_directory, species, "/",
                      paste0(release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")),
            width = 6, height = 6, dpi = 300)
-    # 
+    
     print(paste0("Saved ", paste0(species, " ", release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")))
 
   }
