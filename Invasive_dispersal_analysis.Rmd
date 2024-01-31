@@ -296,7 +296,7 @@ class(count_subset)
 # Create an empty list to store results
 result.list <- list()
 # release_points <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland")
-release_points <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Invercargill")
+release_points <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Bluff")
 # Iterate over release points
 for (release_point in release_points) {
   
@@ -489,7 +489,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
             tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis", legend.show = TRUE) +
             # tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis", 
             #             breaks = seq(0, raster_max, length.out = 10), legend.show = TRUE) + 
-            tm_layout(main.title = paste0("Port ", release_points[release_point], ", Week ", week)) +
+            tm_layout(main.title = paste0(release_points[release_point], ", Week ", week)) +
             tm_shape(NZ.sf) +
               tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
               tm_borders(lwd = 0.5, col = "gray20")# +
@@ -554,10 +554,10 @@ for (release_point in seq_along(connectivity.list)) {
   connectivity_multiplot[[release_point]]
   
   # Save multiplot
-  ggsave(file.path(processed_output_directory, species, "/",
-                   paste0(release_points[release_point], "_multiPlot_connectivity_TEST.png")),
-         plot = connectivity_multiplot[[release_point]],
-         width = 12, height = 12, dpi = 300)
+  # ggsave(file.path(processed_output_directory, species, "/",
+  #                  paste0(release_points[release_point], "_multiPlot_connectivity_TEST.png")),
+  #        plot = connectivity_multiplot[[release_point]],
+  #        width = 12, height = 12, dpi = 300)
   
   print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_TEST.png"))
 
@@ -654,11 +654,11 @@ for (release_point in seq_along(raster_connectivity.list)) {
     extent_plot.list[[week]]
     
     # Save the plot
-    ggsave(file.path(processed_output_directory, species, "/",
-                     paste0(release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")),
-           width = 6, height = 6, dpi = 300)
-    
-    print(paste0("Saved ", paste0(species, " ", release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")))
+    # ggsave(file.path(processed_output_directory, species, "/",
+    #                  paste0(release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")),
+    #        width = 6, height = 6, dpi = 300)
+    # 
+    # print(paste0("Saved ", paste0(species, " ", release_points[release_point], "_week_", week, "_ConvexHull", "_TEST.png")))
 
   }
   
