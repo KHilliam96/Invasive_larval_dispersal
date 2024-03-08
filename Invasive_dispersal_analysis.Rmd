@@ -48,12 +48,10 @@ library(viridis)
 library(gridExtra)
 library(tmap)
 library(terra)
-
+library(beepr) 
+library(tuneR)
 ```
 
-```{r Settings}
-
-```
 
 ```{r Set Up Run Info}
 # Set the port and time step to extract
@@ -70,7 +68,7 @@ portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)"
 portName <- portNames[portId]
 timeStep <- 4 # number of weeks
 
-save_outputs <- FALSE
+save_outputs <- TRUE
 
 ```
 
@@ -173,12 +171,28 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 
 ```
 
+```{r}
+# setWavPlayer("C:/Program Files/Windows Media Player/wmplayer.exe")
+# 
+# # Read the MP3 audio file
+# audio_data <- readMP3(file.path(wip_r_directory, "sounds/Heavy_armour_here.mp3"))
+# audio_data_normalized <- normalize(audio_data)
+# 
+# system('"C:/Program Files/VideoLAN/VLC/vlc.exe" "C:/Users/KyleH/AppData/Local/Temp/Rtmp2P7nIp/tuneRtemp.wav"')
+# 
+# # Play the normalized audio
+# play(audio_data_normalized, player = "C:/Program Files/VideoLAN/VLC/vlc.exe")
+
+
+
+```
+
 # Import Data
 
 ```{r Import netcdf4 file}
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "Asterias_auckland_1yr_50k/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_1yr_200pul_500km/charybdis_1yr_200pul_500km_stats_gridded_age_heat_maps.nc"))
-heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_full_1yr_200pul_500km_V4/charybdis_full_1yr_200pul_500km_V4_stats_gridded_age_heat_maps.nc"))
+heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_full_1yr_200pul_500km_V5/charybdis_full_1yr_200pul_500km_V5_stats_gridded_age_heat_maps.nc"))
 
 print(heatmap.ncdf4)
 
@@ -534,11 +548,10 @@ for (release_point in seq_along(raster_connectivity.list)) {
   if(save_outputs){
     tmap_save(combined_heatmap.plot[[release_point]],
             filename = file.path(processed_output_directory, species, "/",
-                                 paste0(release_points[release_point], "_heatMap_TEST6.png")),
+                                 paste0(release_points[release_point], "_heatMap_TEST7.png")),
             width = 12, height = 12, units = "in", dpi = 300)
-        print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_TEST6.png"))
+        print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_TEST7.png"))
               }
- beep()
 }
 
 
@@ -569,7 +582,7 @@ max(max_con_values)
 ```
 
 
-Need to conver this plot to go across all sites for 4 weeks?? Relativise as percentage of cells?
+Need to convert this plot to go across all sites for 4 weeks?? Relativise as percentage of cells?
 ```{r Plot Connectivity}
 # split release.sf into list of each point
 release.list <- split(release.sf, release.sf$release_point)
@@ -611,14 +624,12 @@ for (release_point in seq_along(connectivity.list)) {
   # Save multiplot
   if(save_outputs){
     ggsave(file.path(processed_output_directory, species, "/",
-                   paste0(release_points[release_point], "_multiPlot_connectivity_TEST.png")),
+                   paste0(release_points[release_point], "_multiPlot_connectivity_TEST7.png")),
          plot = connectivity_multiplot[[release_point]],
          width = 12, height = 12, dpi = 300)
-     print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_TEST6.png"))
+     print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_TEST7.png"))
   }
   
-  beep()
-  beep()
 
   }
 
@@ -697,7 +708,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
     max_distance_km <- max_distance/1000
     
     # Compile stats
-    stats_inner.list[[week]] <- cbind(release_points[release_point], week, dispersal_km,max_distance_km )
+    stats_inner.list[[week]] <- cbind(release_points[release_point], week, dispersal_km, max_distance_km )
     stats_inner.list[[week]] <- as.data.frame(stats_inner.list[[week]])
     
     # Plot the convex hull
@@ -712,11 +723,11 @@ for (release_point in seq_along(raster_connectivity.list)) {
           theme_classic() +
           annotate("text", x = mean(st_bbox(dispersal_convex_hull)[c(1, 3)]), 
                    y = mean(st_bbox(dispersal_convex_hull)[c(2, 4)]),
-                   label = paste0("Dispersal Area: ", round(dispersal_km, 2), " km^2"), 
+                   label = paste0("Dispersal Area: ", round(dispersal_km, 0), " km^2"), 
                    color = "black", hjust = 0.5, vjust = -0.5) +
           annotate("text", x = mean(st_bbox(dispersal_convex_hull)[c(1, 3)]), 
                    y = mean(st_bbox(dispersal_convex_hull)[c(2, 4)]) - 0.1,
-                   label = paste0("Max Distance: ", round(max_distance_km, 2), " km"), 
+                   label = paste0("Max Distance: ", round(max_distance_km, 0), " km"), 
                    color = "black", hjust = 0.5, vjust = 0.5)
 
     
@@ -735,16 +746,17 @@ for (release_point in seq_along(raster_connectivity.list)) {
   # Save multiplot
   if(save_outputs){
                   ggsave(file.path(processed_output_directory, species, "/",
-                                  paste0(release_points[release_point], "_multiPlot_ConvexHull", "_TEST6.png")),
+                                  paste0(release_points[release_point], "_multiPlot_ConvexHull", "_TEST7.png")),
                        plot = multiplot,
                        width = 12, height = 12, dpi = 300)
     
-    print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_ConvexHull_TEST6.png"))
+    print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_ConvexHull_TEST7.png"))
     }
-  beep() 
-  beep()
-  beep()
+  
 }
+
+  print(paste("Finished ", species, " Convex Hulls"))
+
 
   # Bind together stats list
   stats.df <- do.call(rbind, stats.list)
@@ -754,20 +766,20 @@ for (release_point in seq_along(raster_connectivity.list)) {
                              dispersal_km = as.numeric(dispersal_km),
                              max_distance_km = base::round(max_distance_km, digits = 2))
   
-
-
+  beep(4) 
+  gc()
 ```
 
 # Spatial Structure of Dispersal Shadow
 
 ```{r Dispersal shadow spatial structure}
-stats.list2 <- list()
-
-for (release_point in seq_along(raster_connectivity.list)){
-  
-}
-
-dispersal_raster <- raster_connectivity.list[[3]][[4]]
+# stats.list2 <- list()
+# 
+# for (release_point in seq_along(raster_connectivity.list)){
+#   
+# }
+# 
+# dispersal_raster <- raster_connectivity.list[[3]][[4]]
 
 ```
 
@@ -776,7 +788,7 @@ dispersal_raster <- raster_connectivity.list[[3]][[4]]
 
 ```{r Write out spatial stats}
 if(save_outputs){
-  write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats_TEST6.csv"))))
+  write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats_TEST7.csv"))))
   }
 ```
 
