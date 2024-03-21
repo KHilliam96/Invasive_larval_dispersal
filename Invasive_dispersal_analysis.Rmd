@@ -55,7 +55,7 @@ library(tuneR)
 
 ```{r Set Up Run Info}
 # Set the port and time step to extract
-species <- "Charybdis" # Genus of species
+species <- "Asterias" # Genus of species
 # portId <- 5 # Number of release points
 # portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland") # release point names
 
@@ -66,7 +66,7 @@ portId <- 15 # Number of release points
 portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Bluff")
 
 portName <- portNames[portId]
-timeStep <- 4 # number of weeks
+timeStep <- 17 # number of weeks
 
 save_outputs <- TRUE
 
@@ -192,7 +192,7 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 ```{r Import netcdf4 file}
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "Asterias_auckland_1yr_50k/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_1yr_200pul_500km/charybdis_1yr_200pul_500km_stats_gridded_age_heat_maps.nc"))
-heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_full_1yr_200pul_500km_V5/charybdis_full_1yr_200pul_500km_V5_stats_gridded_age_heat_maps.nc"))
+heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "asterias_full_1yr_500km_V5/asterias_full_1yr_500km_V5_stats_gridded_age_heat_maps.nc"))
 
 print(heatmap.ncdf4)
 
@@ -388,7 +388,7 @@ connectivity.list <- vector("list", length = portId)
 for (release_point in seq_along(result.list)) {
   
   # Create a list for the current release point
-  connectivity.list[[release_point]] <- vector("list", length = 4)
+  connectivity.list[[release_point]] <- vector("list", length = timeStep)
   
   # Iterate over time steps
   for (week in 1:dim(count)[4]) {
@@ -413,7 +413,7 @@ connectivity.list
 
 # Checks
 dim(count)[3] == length(connectivity.list) # check number of release points 
-dim(count)[4] == sapply(connectivity.list, length) # check number of weeks for each release point
+dim(count)[17] == sapply(connectivity.list, length) # check number of weeks for each release point
 
 
 ```
