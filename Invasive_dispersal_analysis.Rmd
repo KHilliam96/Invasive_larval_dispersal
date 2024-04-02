@@ -55,7 +55,7 @@ library(tuneR)
 
 ```{r Set Up Run Info}
 # Set the port and time step to extract
-species <- "Asterias" # Genus of species
+species <- "Charybdis" # Genus of species
 # portId <- 5 # Number of release points
 # portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland") # release point names
 
@@ -66,9 +66,9 @@ portId <- 15 # Number of release points
 portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Bluff")
 
 portName <- portNames[portId]
-timeStep <- 17 # number of weeks
+timeStep <- 4 # number of weeks
 
-save_outputs <- TRUE
+save_outputs <- FALSE
 
 ```
 
@@ -192,7 +192,9 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 ```{r Import netcdf4 file}
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "Asterias_auckland_1yr_50k/NZports_test_run_SOLO_stats_gridded_age_heat_maps.nc"))
 # heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "charybdis_1yr_200pul_500km/charybdis_1yr_200pul_500km_stats_gridded_age_heat_maps.nc"))
-heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "asterias_full_1yr_500km_V5/asterias_full_1yr_500km_V5_stats_gridded_age_heat_maps.nc"))
+# heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs, "asterias_full_1yr_500km_V5/asterias_full_1yr_500km_V5_stats_gridded_age_heat_maps.nc"))
+
+heatmap.ncdf4 <- ncdf4::nc_open(file.path(inputs,"charybdis_full_1yr_200pul_500km_V5/charybdis_full_1yr_200pul_500km_V5_stats_gridded_age_heat_maps.nc"))
 
 print(heatmap.ncdf4)
 
@@ -769,6 +771,33 @@ for (release_point in seq_along(raster_connectivity.list)) {
   beep(4) 
   gc()
 ```
+
+```{r}
+raster_connectivity <- reclassify(raster_connectivity.list[[3]][[4]], c(0, Inf, 1))
+
+raster_matrix <- as.matrix(raster_connectivity)
+table(raster_matrix)
+
+bwlabel(raster_matrix)
+
+binary_img <- threshold(image_data, "otsu")
+class(binary_img)
+
+
+
+
+
+if (!require("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+
+BiocManager::install("EBImage")
+
+install.packages("installr")
+library(installr)
+updateR() 
+
+```
+
 
 # Spatial Structure of Dispersal Shadow
 
