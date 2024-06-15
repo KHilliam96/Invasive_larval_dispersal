@@ -69,7 +69,8 @@ portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)"
 portName <- portNames[portId]
 timeStep <- 4 # number of weeks
 
-save_outputs <- FALSE
+save_outputs  <- FALSE
+convex        <- FALSE
 
 threshold       <- TRUE
 threshold_value <- 0.0001
@@ -220,6 +221,10 @@ NZ.sf <- st_read(file.path(inputs,
 species_nodes.df <- read.csv(file.path(inputs, 
                                        "ch3_species_nodes_V1.csv"))
 
+```
+
+```{r Import Nodes}
+nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
 ```
 
 
@@ -686,6 +691,8 @@ Make sure connectivity columns add close to 1
 
 ## Spatial structure
 
+
+
 ```{r Calculate convex hull area}
 # Create empty list to catch output
 stats.list <- list()
@@ -818,108 +825,108 @@ for (release_point in seq_along(raster_connectivity.list)) {
 ```
 
 ```{r}
-release_point <- 3
-week <- 4
-
-release_point.sf <- release.list[[release_point]]
-
-raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA)) 
-plot(raster_connectivity.list[[release_point]][[week]])
-
-# Original reclassification code
-raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA)) 
-
-plot(raster_connectivity)
-
-# Reclassify to binary
-raster_binary <- rast(raster_connectivity > 0)
-raster_binary <- ifel(raster_binary, 1, NA)
-
-plot(raster_binary)
-
-
-
-  # Plot
-    tm_shape(raster_binary) +
-            tm_raster(col = "layer", title = "Raster Connectivity", palette = "steelblue", legend.show = FALSE) +
-            tm_layout(main.title = paste0(release_points[release_point], ", Week ", week)) +
-            tm_shape(NZ.sf) +
-              tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
-              tm_borders(lwd = 0.5, col = "gray20") +
-            tm_shape(release_point.sf) +
-              tm_dots(col = "orange", shape = 1, size = 0.75, border.lwd = 2)  # Add release point as orange
-
-library(rgeos)
-
-        raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA)) 
-class(raster_connectivity)
-# convert raster cells with positive values to points in an sf object
-raster_binary_raster <- raster::as.raster(raster_binary)
-class(raster_binary)
-class(raster_binary_raster)
-
-    raster_binary.ter <- terra::as.points(raster_binary)
-    
-    raster_binary.sf <- st_as_sf(raster_binary.ter)
-
-    multi_subset_points   <- sf::st_union(raster_binary.sf)
-    
-    binary_convex_hull <- sf::st_convex_hull(multi_subset_points)
-    plot(binary_convex_hull)
-    plot(raster_binary.sf, add = TRUE)
-    binary_convex_hull.sf <- st_as_sf(binary_convex_hull)
-
-    # convert binary_convex_hull.sf to sp 
-    binary_convex_hull.sp <- as(binary_convex_hull.sf, "Spatial")
-    plot(rgeos::gCentroid(binary_convex_hull.sp))
-    
-    binary_convex_hull.sp <- rgeos::gConvexHull(binary_convex_hull.sp)
-    plot(binary_convex_hull.sp, add = TRUE)
-
-    
-    
-    
-    library(raster)
-library(sp)
-library(rgeos)
-
-# Convert raster to SpatialPolygons
-sp_polygons <- rasterToPolygons(raster_connectivity, fun=function(x){x > 0})
-# Calculate properties
-region_props <- lapply(sp_polygons@polygons, function(polygon){
-# Calculate area
-area <- gArea(polygon)
-# Calculate centroid
-centroid <- gCentroid(polygon)
-# Calculate bounding box
-bbox <- gBoundingBox(polygon)
-list(area = area, centroid = centroid, bounding_box = bbox)
-})
-# Convert the list to a data frame
-region_props_df <- do.call(rbind, region_props)
-
-# raster_connectivity <- reclassify(raster_connectivity.list[[3]][[4]], c(0, Inf, 1))
+# release_point <- 3
+# week <- 4
 # 
-# raster_matrix <- as.matrix(raster_connectivity)
-# table(raster_matrix)
+# release_point.sf <- release.list[[release_point]]
 # 
-# bwlabel(raster_matrix)
+# raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA)) 
+# plot(raster_connectivity.list[[release_point]][[week]])
 # 
-# binary_img <- threshold(image_data, "otsu")
-# class(binary_img)
+# # Original reclassification code
+# raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA)) 
+# 
+# plot(raster_connectivity)
+# 
+# # Reclassify to binary
+# raster_binary <- rast(raster_connectivity > 0)
+# raster_binary <- ifel(raster_binary, 1, NA)
+# 
+# plot(raster_binary)
 # 
 # 
 # 
+#   # Plot
+#     tm_shape(raster_binary) +
+#             tm_raster(col = "layer", title = "Raster Connectivity", palette = "steelblue", legend.show = FALSE) +
+#             tm_layout(main.title = paste0(release_points[release_point], ", Week ", week)) +
+#             tm_shape(NZ.sf) +
+#               tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
+#               tm_borders(lwd = 0.5, col = "gray20") +
+#             tm_shape(release_point.sf) +
+#               tm_dots(col = "orange", shape = 1, size = 0.75, border.lwd = 2)  # Add release point as orange
 # 
+# library(rgeos)
 # 
-# if (!require("BiocManager", quietly = TRUE))
-#     install.packages("BiocManager")
+#         raster_connectivity <- reclassify(raster_connectivity.list[[release_point]][[week]], cbind(0, NA)) 
+# class(raster_connectivity)
+# # convert raster cells with positive values to points in an sf object
+# raster_binary_raster <- raster::as.raster(raster_binary)
+# class(raster_binary)
+# class(raster_binary_raster)
 # 
-# BiocManager::install("EBImage")
+#     raster_binary.ter <- terra::as.points(raster_binary)
+#     
+#     raster_binary.sf <- st_as_sf(raster_binary.ter)
 # 
-# install.packages("installr")
-# library(installr)
-# updateR() 
+#     multi_subset_points   <- sf::st_union(raster_binary.sf)
+#     
+#     binary_convex_hull <- sf::st_convex_hull(multi_subset_points)
+#     plot(binary_convex_hull)
+#     plot(raster_binary.sf, add = TRUE)
+#     binary_convex_hull.sf <- st_as_sf(binary_convex_hull)
+# 
+#     # convert binary_convex_hull.sf to sp 
+#     binary_convex_hull.sp <- as(binary_convex_hull.sf, "Spatial")
+#     plot(rgeos::gCentroid(binary_convex_hull.sp))
+#     
+#     binary_convex_hull.sp <- rgeos::gConvexHull(binary_convex_hull.sp)
+#     plot(binary_convex_hull.sp, add = TRUE)
+# 
+#     
+#     
+#     
+#     library(raster)
+# library(sp)
+# library(rgeos)
+# 
+# # Convert raster to SpatialPolygons
+# sp_polygons <- rasterToPolygons(raster_connectivity, fun=function(x){x > 0})
+# # Calculate properties
+# region_props <- lapply(sp_polygons@polygons, function(polygon){
+# # Calculate area
+# area <- gArea(polygon)
+# # Calculate centroid
+# centroid <- gCentroid(polygon)
+# # Calculate bounding box
+# bbox <- gBoundingBox(polygon)
+# list(area = area, centroid = centroid, bounding_box = bbox)
+# })
+# # Convert the list to a data frame
+# region_props_df <- do.call(rbind, region_props)
+# 
+# # raster_connectivity <- reclassify(raster_connectivity.list[[3]][[4]], c(0, Inf, 1))
+# # 
+# # raster_matrix <- as.matrix(raster_connectivity)
+# # table(raster_matrix)
+# # 
+# # bwlabel(raster_matrix)
+# # 
+# # binary_img <- threshold(image_data, "otsu")
+# # class(binary_img)
+# # 
+# # 
+# # 
+# # 
+# # 
+# # if (!require("BiocManager", quietly = TRUE))
+# #     install.packages("BiocManager")
+# # 
+# # BiocManager::install("EBImage")
+# # 
+# # install.packages("installr")
+# # library(installr)
+# # updateR() 
 
 ```
 
@@ -931,9 +938,14 @@ species_nodes.sf <- species_nodes.df%>%
                         st_transform(crs = 2193) %>%
                         arrange(date)
 
+
 species_nodes_target.sf2 <- species_nodes.sf %>%
                                             dplyr::filter(species == target_species)
 
+
+# Clean nodes 
+clean_nodes.sf <- nodes.sf %>%
+                    filter(!nID %in% species_nodes_target.sf2$nID)
 ```
 
 ```{r Raster for incursion site}
@@ -983,35 +995,66 @@ tm_shape(incursion.ras, projection = st_crs(incursion.ras)) +
 #                 tm_dots(border.col = "darkorange", col = "orange", shape = 1, size = 0.5, border.lwd = 2) 
 ```
 
+
+Check percentages are calculated correctly here. 
 ```{r Intersect nodes with raster}
-species_nodes.sv <- terra::vect(species_nodes_target.sf2)
-# convert to spatraster
+# Convert sf to spatial vector for terra
+species_nodes.sv  <- terra::vect(species_nodes_target.sf2)
+clean_nodes.sv    <- terra::vect(clean_nodes.sf)
+
 # create lists for outputs
 intersection.list <- vector("list", length = length(incursion_ras.list))
 invaded_nodes.list <- vector("list", length = length(incursion_ras.list))
+clean_nodes.list <- vector("list", length = length(incursion_ras.list))
 
 for(incursion in seq_along(incursion_ras.list)){
   incursion.ras     <- incursion_ras.list[[incursion]][[timeStep]]
   incursion.sr      <- terra::rast(incursion.ras)
+  
+  # Make sure crs is set
   species_nodes.sv  <- project(species_nodes.sv, crs(incursion.ras))
+  clean_nodes.sv    <- project(clean_nodes.sv, crs(incursion.ras))
+  
+  # Extract values from raster
   extracted_values  <- terra::extract(incursion.sr, species_nodes.sv)
-  # Intersect species nodes with raster
-  species_nodes.df2 <- species_nodes.sf2 %>%
+  clean_values      <- terra::extract(incursion.sr, clean_nodes.sv)
+  
+  # Assign to nodes invaded
+  species_nodes.df2 <- species_nodes_target.sf2 %>%
                           mutate(connectivity = extracted_values$layer,
                                  connectivity = ifelse(is.na(connectivity), 0, connectivity),
-                                 connectivity = ifelse(connectivity > 0, 1, 0)
+                                 connectivity = ifelse(connectivity > 0, 1, 0),
                                  ) %>%
                           st_drop_geometry() %>%
                           dplyr::select(nID, Node_name, connectivity) %>%
                           distinct()
   
-  # summarize percentage of connectivity that is 1
+  # summarize invaded percentage of connectivity that is 1
   percentage <- species_nodes.df2 %>%
-                  summarise(percentage = sum(connectivity) / nrow(species_nodes.df2) * 100)
+                  filter(connectivity == 1) %>%
+                  summarise(percentage = n() / length(unique(species_nodes.df2$nID)) * 100)
+  
+  # Assign to clean nodes
+  clean_nodes.df <- clean_nodes.sf %>%
+                      mutate(connectivity = clean_values$layer,
+                             connectivity = ifelse(is.na(connectivity), 0, connectivity),
+                             connectivity = ifelse(connectivity > 0, 1, 0),
+                             ) %>%
+                      st_drop_geometry() %>%
+                      dplyr::select(nID, Node_name, connectivity) %>%
+                      distinct()
+  
+  # summarize invaded percentage of connectivity that is 1
+  clean_percentage <- clean_nodes.df %>%
+                  filter(connectivity == 1) %>%
+                  summarise(clean_percentage = n() / length(unique(clean_nodes.sf$nID)) * 100)
+  
+  
   
     # createdataframe 
   intersection.list[[incursion]] <- data.frame(site = paste0(incursion_points[incursion]), 
-                                       percentage = percentage)
+                                       percentage = percentage,
+                                       clean = clean_percentage)
   
   # create dataframe for invaded nodes
   invaded_nodes.list[[incursion]] <- species_nodes.df2 %>%
@@ -1019,7 +1062,14 @@ for(incursion in seq_along(incursion_ras.list)){
                                         mutate(site = paste0(incursion_points[incursion])) %>%
                                         dplyr::select(nID, site)
   
-  print(paste0(incursion_points[incursion], " ", round(percentage, 1), "%"))
+  # create dataframe for clean nodes
+  clean_nodes.list[[incursion]] <- clean_nodes.df %>%
+                      dplyr::filter(connectivity == 1) %>%
+                      mutate(site = paste0(incursion_points[incursion])) %>%
+                      dplyr::select(nID, site)
+  
+  # PRint progress
+  print(paste0(incursion_points[incursion], " ", round(percentage, 1), "% of invaded, ", round(clean_percentage, 1), "% of clean"))
   
 }
 
@@ -1036,9 +1086,17 @@ invaded_nodes.df2 <- invaded_nodes.df %>%
                                dplyr::select(nID) %>%
                                 distinct()
 
+clean_nodes.df  <- do.call(rbind, clean_nodes.list)
+clean_nodes.df2 <- clean_nodes.df %>%
+                               dplyr::select(nID) %>%
+                                distinct()
+
 intersection.df3 <- intersection.df2 %>%
-                                    mutate(overall = (nrow(invaded_nodes.df2) / nrow(species_nodes.df)) * 100) %>%
-                                    dplyr::select(species, site, percentage, overall)
+                                    mutate(overall = length(unique(species_nodes_target.sf2$nID)), 
+                                           overall_percent = (length(unique(invaded_nodes.df2$nID)) / length(unique(species_nodes_target.sf2$nID)) * 100),
+                                           overall_clean = length(unique(clean_nodes.df2$nID)),
+                                           overall_clean_percent = (length(unique(clean_nodes.df2$nID))/ length(unique(clean_nodes.sf$nID)) * 100)) %>%
+                                    dplyr::select(species, site, percentage, overall, overall_percent, overall_clean, overall_clean_percent)
 intersection.df3
 
 # write out output
@@ -1080,23 +1138,8 @@ write.csv(intersection.df3,
 # Create empty list to store the outputs
 comb_raster_connectivity.list <- vector("list", length = length(raster_connectivity.list))
 
-ras1 <- raster_connectivity.list[[1]][[4]]
-ras2 <- raster_connectivity.list[[2]][[4]]
-
-ras1.sr <- terra::rast(ras1)
-ras2.sr <- terra::rast(ras2)
-
-plot(ras1.sr)
-plot(ras2.sr, 
-     add = TRUE)
-
-ras_combined.sr <- terra::resample(ras1.sr, ras2.sr)
-
-plot(ras_combined.sr)
-
-
 # create empty raster for all of new zealand
-raster_empty <- terra::rast(ext = extent(650000, 3000000, 4250000, 7000000), 
+raster_empty <- terra::rast(ext = extent(1000000, 2500000, 4747979, 6223164 ), 
                             res = res(raster_connectivity.list[[1]][[4]]), 
                             crs = "EPSG:2193")
 
@@ -1118,6 +1161,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
 
 combined_raster.sr <- do.call(mosaic, c(comb_raster_connectivity.list, fun = sum))
 
+
 # write out raster
 if(save_outputs){
 writeRaster(combined_raster.sr, 
@@ -1125,20 +1169,23 @@ writeRaster(combined_raster.sr,
             overwrite = TRUE)
 }
 
+# Create 10 colour gradient 
+
+
 max_value <- global(combined_raster.sr, max, na.rm = TRUE)[[1]]
 
 combined_raster.plot <- tm_shape(combined_raster.sr, projection = crs(combined_raster.sr)) +
                                   tm_raster(col = "layer", title = "Raster Connectivity", 
-                                            # palette = "viridis",
-                                            breaks = seq(0, max_value, length.out = 10), 
-                                            legend.show = TRUE) +
+                                            palette = "viridis",
+                                            breaks = seq(0, max_value, length.out = 20), 
+                                            legend.show = FALSE
+                                            ) +
                                   tm_layout(main.title = "Charybdis Larval Dispersal",
-                                            legend.position = c("right", "bottom")) +
+                                            # legend.position = c("right", "bottom")
+                                            ) +
                                   tm_shape(NZ.sf) +
                                     tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
-                                    tm_borders(lwd = 0.5, col = "gray20") + 
-                                  tm_view(view = extent(NZ.sf))# set extent to nz.sf
-  
+                                    tm_borders(lwd = 0.5, col = "gray20") 
 
 combined_raster.plot
 
