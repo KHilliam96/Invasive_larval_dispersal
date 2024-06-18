@@ -55,14 +55,19 @@ library(tuneR)
 
 ```{r Set Up Run Info}
 # Set the port and time step to extract
+# species info
 species         <- "Charybdis" # Genus of species
 target_species  <- "Charybdis japonica"
-# portId <- 5 # Number of release points
-# portNames <- c("Wellington", "Napier", "Nelson", "Lyttleton", "Auckland") # release point names
 
-# portId <- 3 # Number of release points
-# portNames <- c("Bay of Islands", "Auckland (Waitemata)", "Bluff") # release point names
+# species         <- "Sabella" # Genus of species
+# target_species  <- "Sabella spallanzanii"
 
+# species         <- "Caulerpa" # Genus of species
+# target_species  <- "exotic caulerpa"
+
+# species         <- "Asterias" # Genus of species
+
+# port info
 portId <- 15 # Number of release points
 portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Bluff")
 
@@ -73,7 +78,8 @@ save_outputs  <- FALSE
 convex        <- FALSE
 
 threshold       <- TRUE
-threshold_value <- 0.0001
+threshold_value <- 0.000025 
+
 # change from scientific notation
 options(scipen=999)
 
@@ -316,6 +322,9 @@ plot(st_geometry(release.sf$geometry),  col = "red", pch = 16)
 plot(st_geometry(nz_coastline$geometry), col = "black",
      add = TRUE)
 
+if(save_outputs){
+  st_write(release.sf, file.path(wip_gis_directory, "release_points_V1.shp"))
+}
 
 ```
 
@@ -498,6 +507,9 @@ for (release_point in seq_along(connectivity.list)) {
     # if any cells in raster are <= 0.0001, convert to NA
       if(threshold == TRUE){
         raster_obj2 <- reclassify(raster_obj2, c(-Inf, threshold_value, NA))
+      } else {
+        # change 0 values to NA
+        raster_obj2[raster_obj2 == 0] <- NA
       }
 
     # Add the raster to the list for the current week
@@ -691,9 +703,8 @@ Make sure connectivity columns add close to 1
 
 ## Spatial structure
 
-
-
 ```{r Calculate convex hull area}
+if(convex){
 # Create empty list to catch output
 stats.list <- list()
 
@@ -820,11 +831,12 @@ for (release_point in seq_along(raster_connectivity.list)) {
                              dispersal_km = as.numeric(dispersal_km),
                              max_distance_km = base::round(max_distance_km, digits = 2))
   
-  beep(4) 
+  beep(4)
+}
   gc()
 ```
 
-```{r}
+```{r Dispersal Shadow Stats}
 # release_point <- 3
 # week <- 4
 # 
@@ -938,14 +950,18 @@ species_nodes.sf <- species_nodes.df%>%
                         st_transform(crs = 2193) %>%
                         arrange(date)
 
-
+# filter by target species
 species_nodes_target.sf2 <- species_nodes.sf %>%
                                             dplyr::filter(species == target_species)
 
+# write out invaded nodes
+write_sf(species_nodes_target.sf2, paste0(target_species, "_invaded_nodes_v2.shp"))
 
 # Clean nodes 
 clean_nodes.sf <- nodes.sf %>%
                     filter(!nID %in% species_nodes_target.sf2$nID)
+
+
 ```
 
 ```{r Raster for incursion site}
@@ -970,6 +986,11 @@ incursion_points <- portNames[incursions]
 incursion_ras.list <- raster_connectivity.list[incursions]
 # incursion_ras.list <- incursion_ras.list[[4]]
 
+# bind together and output incursion_ras.list
+incursion.ras <- do.call(rbind, incursion_ras.list)
+
+
+
 incursion.ras <- raster_connectivity.list[[5]][[4]]
 
 crs(incursion.ras) <- CRS("EPSG:2193")
@@ -987,12 +1008,6 @@ tm_shape(incursion.ras, projection = st_crs(incursion.ras)) +
               tm_shape(species_nodes_target.sf2) +
                 tm_dots(border.col = "darkorange", col = "orange", shape = 1, size = 0.5, border.lwd = 2) 
 
-# 
-# tm_shape(NZ.sf) +
-#                 tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
-#                 tm_borders(lwd = 0.5, col = "gray20") +
-#               tm_shape(species_nodes_target.sf2) +
-#                 tm_dots(border.col = "darkorange", col = "orange", shape = 1, size = 0.5, border.lwd = 2) 
 ```
 
 
@@ -1038,7 +1053,7 @@ for(incursion in seq_along(incursion_ras.list)){
   clean_nodes.df <- clean_nodes.sf %>%
                       mutate(connectivity = clean_values$layer,
                              connectivity = ifelse(is.na(connectivity), 0, connectivity),
-                             connectivity = ifelse(connectivity > 0, 1, 0),
+                             # connectivity = ifelse(connectivity > 0, 1, 0),
                              ) %>%
                       st_drop_geometry() %>%
                       dplyr::select(nID, Node_name, connectivity) %>%
@@ -1053,44 +1068,50 @@ for(incursion in seq_along(incursion_ras.list)){
   
     # createdataframe 
   intersection.list[[incursion]] <- data.frame(site = paste0(incursion_points[incursion]), 
-                                       percentage = percentage,
-                                       clean = clean_percentage)
+                                         percentage = percentage,
+                                         clean = clean_percentage)
   
   # create dataframe for invaded nodes
   invaded_nodes.list[[incursion]] <- species_nodes.df2 %>%
                                         dplyr::filter(connectivity == 1) %>%
                                         mutate(site = paste0(incursion_points[incursion])) %>%
-                                        dplyr::select(nID, site)
+                                        dplyr::select(nID, site, c)
   
   # create dataframe for clean nodes
   clean_nodes.list[[incursion]] <- clean_nodes.df %>%
-                      dplyr::filter(connectivity == 1) %>%
-                      mutate(site = paste0(incursion_points[incursion])) %>%
-                      dplyr::select(nID, site)
+                                        dplyr::filter(connectivity == 1) %>%
+                                        mutate(site = paste0(incursion_points[incursion])) %>%
+                                        dplyr::select(nID, site)
   
   # PRint progress
-  print(paste0(incursion_points[incursion], " ", round(percentage, 1), "% of invaded, ", round(clean_percentage, 1), "% of clean"))
+  print(paste0(incursion_points[incursion], " ", round(percentage, 1), "% of invaded", "(", nrow(species_nodes.df2), ")", round(clean_percentage, 1), "% of clean", "(", nrow(clean_nodes.df), ")"))
   
 }
 
 
-# bind into dataframe
-intersection.df <- do.call(rbind, intersection.list)
+# bind percentage intersection into dataframe
+intersection.df  <- do.call(rbind, intersection.list)
 intersection.df2 <- intersection.df %>%
                                 mutate(species = target_species)
-
 intersection.df2
 
+# bind together unique invaded nodes
 invaded_nodes.df  <- do.call(rbind, invaded_nodes.list)
 invaded_nodes.df2 <- invaded_nodes.df %>%
                                dplyr::select(nID) %>%
                                 distinct()
 
+# check if any of invaded_nodes.df2$nID are missing from species_nodes_target.sf2$nID
+missing_nodes <- setdiff(invaded_nodes.df2$nID, species_nodes_target.sf2$nID)
+missing_nodes
+
+# bind together unique clean nodes
 clean_nodes.df  <- do.call(rbind, clean_nodes.list)
 clean_nodes.df2 <- clean_nodes.df %>%
                                dplyr::select(nID) %>%
                                 distinct()
 
+# Calculate overall percentage of invaded and clean nodes reached - overal_clean is number of clean nodes reached
 intersection.df3 <- intersection.df2 %>%
                                     mutate(overall = length(unique(species_nodes_target.sf2$nID)), 
                                            overall_percent = (length(unique(invaded_nodes.df2$nID)) / length(unique(species_nodes_target.sf2$nID)) * 100),
@@ -1105,6 +1126,24 @@ write.csv(intersection.df3,
           file.path(processed_output_directory, paste0(target_species, "_incursion_V1.csv")), 
           row.names = FALSE)
 }
+
+
+# write out invaded nodes
+invaded_nodes.sf <- invaded_nodes.df %>%
+                      merge(species_nodes_target.sf2, by = "nID") %>%
+                      dplyr::select(nID, Node_name, site, geometry) %>%
+                      distinct()
+
+write_sf(invaded_nodes.sf, file.path(wip_gis_directory, paste0(target_species, "_invaded_nodes_v2.shp")))
+
+# write out clean invaded nodes
+clean_nodes_invaded.sf <- clean_nodes.df %>%
+                              merge(clean_nodes.sf, by = "nID") %>%
+                              dplyr::select(nID, Node_name, site, geometry) %>%
+                              distinct()
+
+write_sf(clean_nodes_invaded.sf, file.path(wip_gis_directory, paste0(target_species, "_clean_nodes_v2.shp")))
+
 ```
 
 
@@ -1137,6 +1176,7 @@ write.csv(intersection.df3,
 ```{r Combine the last week for each species into single raster}
 # Create empty list to store the outputs
 comb_raster_connectivity.list <- vector("list", length = length(raster_connectivity.list))
+comb_incursion_ras.list <- vector("list", length = length(incursion_ras.list))
 
 # create empty raster for all of new zealand
 raster_empty <- terra::rast(ext = extent(1000000, 2500000, 4747979, 6223164 ), 
@@ -1153,30 +1193,29 @@ for (release_point in seq_along(raster_connectivity.list)) {
   
   comb_raster_connectivity.list[[release_point]] <- terra::resample(comb_raster_connectivity.list[[release_point]], raster_empty)
   
-  
-    
-    print(release_point)
+    # Print out release point name  
+  print(portNames[[release_point]])
 
 }
 
 combined_raster.sr <- do.call(mosaic, c(comb_raster_connectivity.list, fun = sum))
 
-
 # write out raster
 if(save_outputs){
 writeRaster(combined_raster.sr, 
-            file.path(wip_gis_directory, paste0(target_species, "_combined_raster_V1.img")), 
+            file.path(wip_gis_directory, paste0(target_species, "_combined_raster_V2.img")), 
             overwrite = TRUE)
 }
 
 # Create 10 colour gradient 
 
+purple_red_yellow <- colorRampPalette(c("#660066", "#FF0000","#FFFF00"))
 
 max_value <- global(combined_raster.sr, max, na.rm = TRUE)[[1]]
 
 combined_raster.plot <- tm_shape(combined_raster.sr, projection = crs(combined_raster.sr)) +
                                   tm_raster(col = "layer", title = "Raster Connectivity", 
-                                            palette = "viridis",
+                                            palette = purple_red_yellow(20),
                                             breaks = seq(0, max_value, length.out = 20), 
                                             legend.show = FALSE
                                             ) +
@@ -1189,6 +1228,48 @@ combined_raster.plot <- tm_shape(combined_raster.sr, projection = crs(combined_r
 
 combined_raster.plot
 
+```
+
+```{r Combined Incursion Raster}
+# Create empty list to store the outputs
+comb_incursion_ras.list <- vector("list", length = length(incursion_ras.list))
+
+# create empty raster for all of new zealand
+raster_empty <- terra::rast(ext = extent(1000000, 2500000, 4747979, 6223164 ), 
+                            res = res(raster_connectivity.list[[1]][[4]]), 
+                            crs = "EPSG:2193")
+
+for (release_point in seq_along(incursion_ras.list)) {
+# Put together incursion raster 
+  comb_incursion_ras.list[[release_point]] <- incursion_ras.list[[release_point]][[length(incursion_ras.list[[release_point]])]]
+  comb_incursion_ras.list[[release_point]] <- terra::rast(comb_incursion_ras.list[[release_point]])
+  comb_incursion_ras.list[[release_point]] <- terra::extend(comb_incursion_ras.list[[release_point]], raster_empty)
+  
+  comb_incursion_ras.list[[release_point]] <- terra::resample(comb_incursion_ras.list[[release_point]], raster_empty)
+  
+  
+  
+ # Print out release point name  
+  print(portNames[[release_point]])
+
+}  
+
+  
+combined_incursion_raster.sr <- do.call(mosaic, c(comb_incursion_ras.list, fun = sum))
+
+# write out raster
+if(save_outputs){
+writeRaster(combined_incursion_raster.sr, 
+            file.path(wip_gis_directory, paste0(target_species, "_combined_incursion_raster_V2.img")), 
+            overwrite = TRUE)
+}
+
+
+incursion_release.sf <- release.sf %>%
+                                  filter(release_point %in% incursions)
+if(save_outputs){
+  st_write(incursion_release.sf, file.path(wip_gis_directory, paste0(target_species, "_incursion_release_points_V2.shp")))
+}
 ```
 
 
