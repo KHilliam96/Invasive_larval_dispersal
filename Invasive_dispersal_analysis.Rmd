@@ -233,7 +233,7 @@ NZ.sf <- st_read(file.path(inputs,
 
 ```{r Species Occurence Import}
 species_nodes.df <- read.csv(file.path(inputs, 
-                                       "ch3_species_nodes_V1.csv"))
+                                       "ch3_species_nodes_V2.csv"))
 
 ```
 
@@ -706,9 +706,30 @@ if(save_outputs == TRUE){
   message("Distance Probability Plot Saved")
 }
 
+saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_V5.rds")))
+
+# load all RDS files with wip_r_directory in name
+dist_prob_files <- list.files(figure_directory, pattern = "Distance_Probability_Curve", full.names = TRUE)
+
+# Load all RDS files
+# dist_prob_plots <- lapply(dist_prob_files, readRDS)
+
+# # Combine all plots
+# dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
+# dist_prob_combined
+# 
+# # Save combined plot
+# if(save_outputs == TRUE){
+#   ggsave(file.path(figure_directory,
+#                    paste0("Distance_Probability_Curve_Combined_V5.png")),
+#          plot = dist_prob_combined, 
+#          width = 10, height = 6)
+#   message("Combined Distance Probability Combined Plot Saved")
+# }
+
+
 ```
 
-CHECK FROM HERE ONWARDS
 
 ```{r Get the max value in the connectivity rasters for plotting}
 # Create an empty vector to store max values
@@ -1308,6 +1329,7 @@ mean(stats.df$dispersal_area)
 
 # Intersect with Species Node occurence
 Charybdis invaded Auckland, Whangarei, Bay of Islands, Tauranga
+Redo below to include new IAS distribution data
 ```{r Give Nodes species info}
 species_nodes.sf <- species_nodes.df %>%
                         st_as_sf(coords = c("Lon", "Lat"), crs = 4326) %>%
@@ -1384,13 +1406,24 @@ for(incursion in seq_along(incursion_ras.list)){
   incursion.ras     <- incursion_ras.list[[incursion]]
   incursion.sr      <- terra::rast(incursion.ras)
   
+  if(threshold == TRUE){
+  incursion.sr2 <- terra::classify(incursion.sr, 
+                                         cbind(c(-Inf, threshold_value), # lower bound
+                                               c(threshold_value, NA),   # Upper bound
+                                               c(NA, NA)))               # Replace value
+    message("Threshold Applied")
+  } else {
+    # change 0 values to NA
+    incursion.sr2 <- incursion.sr
+  }
+
   # Make sure crs is set
-  species_nodes.sv  <- project(species_nodes.sv, crs(incursion.ras))
-  clean_nodes.sv    <- project(clean_nodes.sv, crs(incursion.ras))
+  species_nodes.sv  <- project(species_nodes.sv, crs(incursion.sr2))
+  clean_nodes.sv    <- project(clean_nodes.sv, crs(incursion.sr2))
   
   # Extract values from raster
-  extracted_values  <- terra::extract(incursion.sr, species_nodes.sv)
-  clean_values      <- terra::extract(incursion.sr, clean_nodes.sv)
+  extracted_values  <- terra::extract(incursion.sr2, species_nodes.sv)
+  clean_values      <- terra::extract(incursion.sr2, clean_nodes.sv)
   
   # Assign to nodes invaded
   species_nodes.df2 <- species_nodes_target.sf2 %>%
@@ -1489,9 +1522,10 @@ write.csv(intersection.df3,
 
 # write out invaded nodes
 invaded_nodes.sf <- invaded_nodes.df %>%
-                      merge(species_nodes_target.sf2, by = "nID") %>%
+                      merge(species_nodes_target.sf2, by = "nID", all = TRUE) %>%
                       dplyr::select(nID, Node_name, site, geometry) %>%
-                      distinct()
+                      distinct() %>%
+                      mutate(reached = ifelse(is.na(site), FALSE, TRUE))
 if(save_outputs){
   write_sf(invaded_nodes.sf, file.path(wip_gis_directory, paste0(target_species, "_invaded_nodes_v5.shp")))
 }
@@ -1507,30 +1541,6 @@ if(save_outputs){
 
 
 # Combine rasters
-
-```{r Get min temp raster for extent}
-# semr.ext <- extent(-180, 180, -89.5, 84.08333) #bounding box from mask created in ArcMap
-# # Mask is a raster crop of bathymetry data to the extent of the NZ EEZ
-# marine_layers <- list_layers(marine = TRUE)
-# 
-# 
-# env_vars        <- load_layers(c("BO_sstmin",           # min sea surface temp
-#                           "BO_salinity"))              # mean salinity
-#                           
-# env_vars        <- crop(env_vars, semr.ext)
-# 
-# names(env_vars) <- c('Surface_Temperature_Minimum', 'Mean_Salinity')
-# 
-# predictors      <- stack(env_vars)
-# 
-# predictors.NZTM <- projectRaster(predictors, crs = "+init=epsg:2193")
-# 
-# st_crs(predictors.NZTM)
-# 
-# # Plot environmental predictors around New Zealand
-# nz_extent <- extent(650000, 3000000, 4250000, 7000000)  # Adjust these values based on your New Zealand extent in EPSG:2193
-# cropped_predictors.NZTM <- crop(predictors.NZTM, nz_extent)
-```
 
 ```{r Combine connectivity for each species into single raster}
 # Create empty list to store the outputs
@@ -1560,7 +1570,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
 
 combined_raster.sr <- do.call(mosaic, c(comb_raster_connectivity.list, fun = sum))
 
-threshold <- TRUE
+# threshold <- TRUE
 # threshold_value <- 0.0001
 if(threshold == TRUE){
   combined_raster.sr2 <- terra::classify(combined_raster.sr, 
@@ -1583,9 +1593,8 @@ writeRaster(combined_raster.sr2,
 }
 
 
-
-
-# Create 10 colour gradient 
+# Plot combined raster
+# Create  colour gradient 
 
 purple_red_yellow <- colorRampPalette(c("#660066", "#FF0000","#FFFF00"))
 
@@ -1613,7 +1622,8 @@ combined_raster.plot
 comb_incursion_ras.list <- vector("list", length = length(incursion_ras.list))
 
 # create empty raster for all of new zealand
-raster_empty <- terra::rast(ext = extent(1000000, 2500000, 4747979, 6223164 ), 
+raster_empty <- terra::rast(ext = extent(min(lon), max(lon),
+                                         min(lat), max(lat)), 
                             res = res(raster_connectivity.list[[1]]), 
                             crs = "EPSG:2193")
 
@@ -1627,6 +1637,17 @@ for (release_point in seq_along(incursion_ras.list)) {
   
   comb_incursion_ras.list[[release_point]] <- terra::resample(comb_incursion_ras.list[[release_point]], raster_empty)
   
+  if(threshold == TRUE){
+  comb_incursion_ras.list[[release_point]] <- terra::classify(comb_incursion_ras.list[[release_point]], 
+                                         cbind(c(-Inf, threshold_value), # lower bound
+                                               c(threshold_value, NA),   # Upper bound
+                                               c(NA, NA)))               # Replace value
+    message("Threshold Applied")
+  } else {
+    # change 0 values to NA
+    comb_incursion_ras.list[[release_point]] <- comb_incursion_ras.list[[release_point]]
+  }
+  
  # Print out release point name  
   print(paste(release_point, ":", incursion_points[[release_point]]))
 
@@ -1634,6 +1655,7 @@ for (release_point in seq_along(incursion_ras.list)) {
 
   
 combined_incursion_raster.sr <- do.call(mosaic, c(comb_incursion_ras.list, fun = sum))
+
 
 # write out raster
 if(save_outputs){
