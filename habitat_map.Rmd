@@ -1,0 +1,228 @@
+---
+title: "Dispersal Analysis"
+author: "Kyle Hilliam"
+date: "2024-06-26"
+output: html_document
+---
+
+Code developed using R version 4.3.3 
+
+Remote code repository location: 
+
+# Aim: Prep Habitat Map for Oceantracker
+
+# To Do: 
+- 
+
+# Changes
+
+
+# Important Notes
+-
+
+# Labelling System
+- .df, .list, .dist etc at the end of an object signify what class it is
+- df with spatial information and sf or sp objects will contain the coordinate system in their name, e.g., nodes_WGS1984.sf once transformed. But will not in first instance (nodes.df)
+
+# Setup
+
+```{r setup, include=FALSE}
+# https://bookdown.org/yihui/rmarkdown/r-code.html
+knitr::opts_chunk$set(echo = FALSE, message = FALSE,
+  warnings = FALSE, error = FALSE)
+```
+
+
+```{r Packages, include = FALSE}
+## Clear the space
+rm(list = ls())             # clear memory
+
+# Packages
+library(tidyverse)
+library(ncdf4)
+library(readr)
+library(sf)
+library(rnaturalearth)
+library(raster)
+library(viridis)
+library(gridExtra)
+library(tmap)
+library(terra)
+library(beepr) 
+library(tuneR)
+```
+
+```{r File Locations, include = FALSE}
+project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+setwd(project_directory)
+getwd()
+# Get the date
+
+output_date <- Sys.Date()
+
+# Get the location of our input data (this folder was created manually when
+# saving the data)
+
+inputs <- file.path(project_directory, "1_rawInputs")
+
+# All other folders can be created in the code (note, will only do this once)
+
+# Create a directory to store current work in progress and files created in R
+
+wip_r_directory <- file.path(project_directory, "2_codeWIP")
+
+if (!"work_in_progress_R" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(wip_r_directory)
+  
+  print("creating directory to store wip files")
+  
+} else {
+  
+  print("found existing wip directory")
+  
+}
+
+# Create a directory to store current work in progress and files created in GIS
+# software then used by this code
+
+wip_gis_directory <- file.path(project_directory, "3_nonCodeWIP")
+
+if (!"work_in_progress_GIS" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(wip_gis_directory)
+  
+  print("creating directory to store GIS wip files")
+  
+} else {
+  
+  print("found existing GIS wip directory")
+  
+}
+
+# Create a directory to store all finalised outputs
+
+processed_output_directory <- file.path(project_directory, "4_cleanOutputs")
+
+if (!"processed_outputs" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(processed_output_directory)
+  
+  print("creating directory to store outputs")
+  
+} else {
+  
+  print("found existing outputs directory")
+  
+}
+
+  
+figure_directory <- file.path(project_directory, "5_manuscriptFigures")
+
+if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(figure_directory)
+  
+  print("creating directory to store figures")
+  
+} else {
+  
+  print("found existing figure directory")
+  
+  
+}
+
+```
+
+# Import
+
+```{r Import Shapefile}
+habitat.sf <- st_read(file.path(wip_gis_directory, "New_Zealand_Bioregions_-_Marine_Habitat_Map_NZTM.shp"))
+```
+
+# Explore & Manipulate
+
+```{r Explore habitat sf object}
+names(habitat.sf)
+
+table(habitat.sf$SubstrateT)
+
+# see how many are na in habitat.sf$SubstrateT
+((sum(is.na(habitat.sf$SubstrateT)))/nrow(habitat.sf)) * 100 # 40% are NA
+
+```
+
+```{r Create hard/soft substrate sf object}
+substrate.sf <- habitat.sf %>% 
+                    filter(!is.na(SubstrateT),
+                           !DepthType == "Mainland",
+                           !DepthType == "Island") %>%
+                    mutate(substrate_type = ifelse(SubstrateT %in% c("Sand", "Mud"), "soft", "hard"))
+
+table(substrate.sf$DepthType)
+
+nrow(substrate.sf)
+table(substrate.sf$substrate_type)
+
+# see how much area is hard vs soft
+# substrate.sf %>%
+#   group_by(substrate_type) %>%
+#   summarise(area = sum(SHAPESTAre)) %>%
+#   mutate(percentage = area/sum(area) * 100)
+
+mainland <- substrate.sf %>%
+  filter(DepthType == "Mainland")
+# plot(substrate.sf$geometry)
+```
+
+```{r}
+substrate.sf2 <- substrate.sf %>%
+                         dplyr::select(OBJECTID, substrate_type, SubstrateT, DepthType, SHAPESTAre, geometry)
+
+substrate.sf3 <- substrate.sf2 %>%
+                                filter(DepthType == "Shallow")
+
+nrow(substrate.sf2) - nrow(substrate.sf3)
+
+combined_list <- list()
+# Loop over unique substrate types
+for(type in unique(substrate.sf3$substrate_type)) {
+  # Subset polygons by substrate_type
+  subset <- substrate.sf3[substrate.sf3$substrate_type == type, ]
+  
+  # Combine touching polygons
+  combined <- st_union(subset) %>% st_cast("POLYGON")
+  
+  # Create a new sf object with combined polygons and substrate_type
+  combined_sf <- st_sf(substrate_type = type, geometry = combined)
+  
+  # Append to the list
+  combined_list[[length(combined_list) + 1]] <- combined_sf
+  print(paste0(type, " done"))
+}
+
+# Combine all results into a single sf object
+combined_shallow.sf <- do.call(rbind, combined_list)
+
+combined_shallow.sf <- combined_shallow.sf %>%
+                                      mutate(OBJECTID = 1:nrow(combined_shallow.sf)) %>%
+                                      dplyr::select(OBJECTID, substrate_type, geometry)
+```
+
+# Output
+
+```{r Output new habitat shapefile}
+st_write(substrate.sf2, 
+         file.path(wip_gis_directory, "substrate_binary_V1.shp"),
+         append = FALSE)
+```
+
+```{r Output new shallow habitat shapefile}
+st_write(combined_shallow.sf, 
+         file.path(wip_gis_directory, "substrate_binary_shallow_V1.shp"),
+         append = FALSE)
+```
+
+
+
+

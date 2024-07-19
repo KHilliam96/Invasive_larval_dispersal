@@ -58,7 +58,7 @@ if __name__ == '__main__':
     # setup
     ot = OceanTracker()
 
-    output_name = 'charybdis_full_300km_2012_2021_V3' # name for the output files
+    output_name = 'charybdis_full_500km_2012_2021_V3' # name for the output files
 
     # ot.settings method use to set basic settings
     ot.settings(output_file_base = output_name,     # name used as base for output files
