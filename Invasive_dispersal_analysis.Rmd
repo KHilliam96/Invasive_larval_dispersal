@@ -60,11 +60,11 @@ library(igraph)
 # Set the port and time step to extract
 # species info
 
-# species         <- "Charybdis" # Genus of species
-# target_species  <- "Charybdis japonica"
+species         <- "Charybdis" # Genus of species
+target_species  <- "Charybdis japonica"
 
-species         <- "Sabella" # Genus of species
-target_species  <- "Sabella spallanzanii"
+# species         <- "Sabella" # Genus of species
+# target_species  <- "Sabella spallanzanii"
 
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
@@ -820,14 +820,14 @@ max_dist <- max(distance_particle.df$distance)
 mean_dist <- stats::weighted.mean(distance_particle.df$distance, distance_particle.df$particle)
 # Get median distance particle travels
 # median_dist <- median(distance_check.df$distance)
-# median_dist <- spatstat::weighted.median(distance_particle.df$distance, distance_particle.df$particle)
-
+median_dist <- matrixStats::weightedMedian(distance_particle.df$distance,
+                                                 distance_particle.df$particle)
 # get 95% of distance
 quantile_dist <- DescTools::Quantile(distance_particle.df$distance, weights = distance_particle.df$particle, probs = 0.95)
 
 distance_summary.df <- data.frame(max_dist = max_dist,
                                     mean_dist = mean_dist,
-                                    # median_dist = median_dist,
+                                    median_dist = median_dist,
                                     quantile_dist = quantile_dist)
 # convert to km
 distance_summary.df <- distance_summary.df / 1000
@@ -854,7 +854,9 @@ mean_dist_real <- stats::weighted.mean(distance_particle_mask.df$distance,
 
 # Get median distance particle travels
 # median_dist_real <- median(distance_check_mask.df$distance)
-
+median_dist_real <- matrixStats::weightedMedian(distance_particle_mask.df$distance,
+                                                 distance_particle_mask.df$particle)
+  
 # get 95% of distance
 # quantile_dist_real <- quantile(distance_check_mask.df$distance, probs = 0.95)
 quantile_dist_real <- DescTools::Quantile(distance_particle_mask.df$distance, 
@@ -862,7 +864,7 @@ quantile_dist_real <- DescTools::Quantile(distance_particle_mask.df$distance,
 
 distance_summary_real.df <- data.frame(max_dist = max_dist_real,
                                     mean_dist = mean_dist_real,
-                                    # median_dist = median_dist_real,
+                                    median_dist = median_dist_real,
                                     quantile_dist = quantile_dist_real)
 distance_summary_real.df <- distance_summary_real.df / 1000
 distance_summary_real.df <- distance_summary_real.df %>%
@@ -876,7 +878,13 @@ distance_particle_mask.df <- distance_particle_mask.df %>%
 
 # Combine both into single df
 distance_combined.df <- distance_summary_real.df %>% 
-                                                  rbind(distance_summary.df)
+                                                  rbind(distance_summary.df) %>%
+                                                  mutate(species = target_species) %>%
+                                                  dplyr::select(species, type, everything()) %>%
+                                                  # rename rows to row number
+                                                  rownames_to_column("row") %>%
+                                                  dplyr::select(-row)
+
 distance_combined.df
 
 if(save_outputs == TRUE){
@@ -884,6 +892,35 @@ if(save_outputs == TRUE){
             file.path(processed_output_directory, species, "/", paste0(species, "_combined_distance_summary_V6.csv")),
             row.names = FALSE)
   message("saved combined distance summary")
+  
+}
+
+# Save out RDS file
+saveRDS(distance_combined.df, file.path(wip_r_directory, paste0(species, "_Dispersal_Distances_V6.rds")))
+
+# load all RDS files with wip_r_directory in name
+disp_dist_files <- list.files(wip_r_directory, pattern = "_Dispersal_Distances_V6", full.names = TRUE)
+
+# Load all RDS files
+disp_dist_data <- lapply(disp_dist_files, readRDS)
+
+# Combine all RDS files
+disp_dist_data.df <- do.call(rbind, disp_dist_data)
+
+# Round all but first to columns to 2dp
+disp_dist_data.df <- disp_dist_data.df %>%
+                          mutate(max_dist = round(max_dist, 2),
+                                 mean_dist = round(mean_dist, 2),
+                                 median_dist = round(median_dist, 2),
+                                 quantile_dist = round(quantile_dist, 2))
+
+disp_dist_data.df
+
+if(save_outputs == TRUE){
+  write.csv(disp_dist_data.df,
+            file.path(processed_output_directory,  "combined_distance_summary_all_V6.csv"),
+            row.names = FALSE)
+  message("saved combined dispersal distance summary")
   
 }
 ```
@@ -989,31 +1026,31 @@ if(save_outputs == TRUE){
 # Save out RDS file
 saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_V6.rds")))
 
-# # load all RDS files with wip_r_directory in name
-# dist_prob_files <- list.files(wip_r_directory, pattern = "Distance_Probability_Curve_V6", full.names = TRUE)
-# 
-# # Load all RDS files
-# dist_prob_plots <- lapply(dist_prob_files, readRDS)
-# 
-# # # Combine all plots
-# # dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
-# # dist_prob_combined
-# 
-# dist_prob_combined <- ggpubr::ggarrange(dist_prob_plots[[1]], dist_prob_plots[[2]], dist_prob_plots[[3]], 
-#                                              labels = c("A", "B", "C"),
-#                                              # common.legend = TRUE,
-#                                              ncol = 1,
-#                                              nrow = 3)
+# load all RDS files with wip_r_directory in name
+dist_prob_files <- list.files(wip_r_directory, pattern = "Distance_Probability_Curve_V6", full.names = TRUE)
+
+# Load all RDS files
+dist_prob_plots <- lapply(dist_prob_files, readRDS)
+
+# # Combine all plots
+# dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
 # dist_prob_combined
-# 
-# # Save combined plot
-# if(save_outputs == TRUE){
-#   ggsave(file.path(figure_directory,
-#                    paste0("Distance_Probability_Curve_Combined_V6.png")),
-#          plot = dist_prob_combined,
-#          width = 16, height = 10)
-#   message("Combined Discrete Dispersal Kernel Plot Saved")
-# }
+
+dist_prob_combined <- ggpubr::ggarrange(dist_prob_plots[[3]], dist_prob_plots[[2]], dist_prob_plots[[1]],
+                                             labels = c("A", "B", "C"),
+                                             # common.legend = TRUE,
+                                             ncol = 1,
+                                             nrow = 3)
+dist_prob_combined
+
+# Save combined plot
+if(save_outputs == TRUE){
+  ggsave(file.path(figure_directory,
+                   paste0("Distance_Probability_Curve_Combined_V7.png")),
+         plot = dist_prob_combined,
+         width = 10, height = 8)
+  message("Combined Discrete Dispersal Kernel Plot Saved")
+}
 
 
 ```
@@ -1262,6 +1299,10 @@ for(release_point in seq_along(raster_realised_connectivity.list)){
                                                             ungroup() %>%
                                                             distinct()
     
+    patches_reached <- length(unique(edge.list[[release_point]]$to))
+    # create dataframe with release point
+    
+    
   # Print progress
   print(paste0("Release point: ", portNames[[release_point]]))
 
@@ -1269,7 +1310,47 @@ for(release_point in seq_along(raster_realised_connectivity.list)){
 
 edgelist.df <- do.call(rbind, edge.list)
 
+patches_reached.df <- edgelist.df %>%
+                                  group_by(from) %>%
+                                  summarise(patches_reached = n_distinct(to)) %>%
+                                  rename(release_point = from) %>%
+                                  mutate(species = target_species)
 
+# Save out RDS file
+saveRDS(patches_reached.df, file.path(wip_r_directory, paste0(species, "_patches_reached_V6.rds")))
+
+# load all RDS files with wip_r_directory in name
+patch_files <- list.files(wip_r_directory, pattern = "_patches_reached_V6", full.names = TRUE)
+
+# Load all RDS files
+patch_data <- lapply(patch_files, readRDS)
+
+# Combine all RDS files
+comb_patches_reached.df <- do.call(rbind, patch_data)
+
+# plot with bar chart with each release_point on the x axis and patches_reached on y axis, with bars dodged for each species
+custom_colors <- c("Asterias amurensis" = "#b45daf", "Charybdis japonica" = "#b56447", "Sabella spallanzanii" = "orange") # Add more as needed
+
+patch.plot <- ggplot(comb_patches_reached.df, aes(x = release_point, y = patches_reached, fill = species)) +
+  geom_bar(stat = "identity", position = position_dodge()) +
+    scale_fill_manual(values = custom_colors) +
+  labs( #title = "Patches Reached by Release Point and Species",
+       x = "Release Point",
+       y = "Habitat Patches Reached",
+       fill = "Species") +
+  theme_classic() +
+  theme(legend.text = element_text(face = "italic"))
+
+patch.plot
+
+if(save_outputs == TRUE){
+  ggsave(file.path(figure_directory,
+                   paste0("Habitat_patches_reached_per_release_V7.png")),
+         plot = patch.plot,
+         width = 10, height = 8)
+  message("Combined Discrete Dispersal Kernel Plot Saved")
+
+}
 ```
 
 ```{r Filter out any nodes not in edgelist}
@@ -1897,7 +1978,7 @@ disp_spat_files <- list.files(wip_r_directory, pattern = "_dispersal_V6", full.n
 disp_spat_plots <- lapply(disp_spat_files, readRDS)
 
 # bind 3 elements together with ggarrange in three rows
-disp_spat_combined_plot <- ggpubr::ggarrange(disp_spat_plots[[1]], disp_spat_plots[[2]], disp_spat_plots[[3]], disp_spat_plots[[4]], disp_spat_plots[[5]], disp_spat_plots[[6]],
+disp_spat_combined_plot <- ggpubr::ggarrange(disp_spat_plots[[5]], disp_spat_plots[[6]], disp_spat_plots[[3]], disp_spat_plots[[4]], disp_spat_plots[[1]], disp_spat_plots[[2]],
                                              labels = c("A", "", "B", "", "C", ""),
                                              common.legend = TRUE,
                                              ncol = 2,
@@ -1908,7 +1989,7 @@ disp_spat_combined_plot
 if(save_outputs){
     ggsave(file.path(figure_directory, "dispersal_spatial_stats_V6.png"),
            disp_spat_combined_plot,
-           width = 12, height = 18, dpi = 300)
+           width = 8, height = 9, dpi = 300)
 }
 
 ```
