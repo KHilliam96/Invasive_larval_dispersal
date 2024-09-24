@@ -60,8 +60,8 @@ library(igraph)
 # Set the port and time step to extract
 # species info
 
-# species         <- "Charybdis" # Genus of species
-# target_species  <- "Charybdis japonica"
+species         <- "Charybdis" # Genus of species
+target_species  <- "Charybdis japonica"
 
 # species         <- "Sabella" # Genus of species
 # target_species  <- "Sabella spallanzanii"
@@ -69,8 +69,8 @@ library(igraph)
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
 # 
-species         <- "Asterias" # Genus of species
-target_species  <- "Asterias amurensis"
+# species         <- "Asterias" # Genus of species
+# target_species  <- "Asterias amurensis"
 
 # port info
 # portId <- 15 # Number of release points
@@ -1276,7 +1276,7 @@ site_prob_box_plot <- ggplot(comb_site_prob.df, aes(x = species, y = probability
   geom_boxplot() +
   scale_fill_manual(values = custom_colors) +
   labs(x = "Species",
-       y = "Realised Dispersal Per Release Point") +
+       y = "Connectivity Per Release Point") +
   theme_classic() +
   theme(legend.position = "none",
         axis.text.x = element_text(face = "italic"))
