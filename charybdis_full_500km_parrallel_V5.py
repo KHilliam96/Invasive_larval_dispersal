@@ -19,7 +19,7 @@ if __name__ == '__main__':
 
 
     # biological settings
-    pulse_size = 5         # 50,000  
+    pulse_size = 50000          # 50,000  
     start_month = 10            # October
     duration =  5*30*24*3600    # season length 
     max_age = 4*7*24*3600       # weeks for PLD - 28 days
