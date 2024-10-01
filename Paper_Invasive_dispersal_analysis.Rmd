@@ -73,11 +73,28 @@ target_species  <- "Charybdis japonica"
 # target_species  <- "Asterias amurensis"
 
 # port info
-# portId <- 15 # Number of release points
-# portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga", "Gisborne",  "Taranaki", "Napier", "Wellington", "Picton", "Nelson", "Lyttleton", "Timaru", "Dunedin (Port Chalmers)", "Bluff")
-
-portId <- 5 # Number of release points
-portNames <- c("Bay of Islands", "Whangarei (Northport)", "Auckland (Waitemata)", "Great Barrier Island (Tryphena Harbour)", "Tauranga")
+portId <- 21 # Number of release points
+portNames <- c("Bay of Islands", 
+               "Whangarei (Northport)", 
+               "Auckland (Waitemata)", 
+               "Tryphena Harbour (Great Barrier Island)", 
+               "Coromandel",
+               "Great Mercury Island", 
+               "Tauranga", 
+               "Gisborne", 
+               "Taranaki", 
+               "Napier", 
+               "Wellington",  
+               "Marlbourough Sounds", 
+               "Nelson", 
+               "Picton", 
+               "Havelock", 
+               "Lyttleton", 
+               "Timaru", 
+               "Milford Sound", 
+               "Dunedin (Port Chalmers)", 
+               "Bluff", 
+               "Stewart Island")
 
 portName <- portNames[portId]
 timeStep <- 4 # number of weeks
@@ -87,6 +104,9 @@ convex        <- TRUE
 
 threshold       <- TRUE
 threshold_value <- 0.000001 
+
+# Version names
+version <- "paper_V1"
 
 # change from scientific notation
 options(scipen=999)
@@ -98,16 +118,16 @@ years <- 10
 # input_folder <- "asterias_full_500km_2012_2021_V3"
 
 if(species == "Asterias"){
-  input_folder <- "asterias_full_500km_2012_2021_V4"
+  input_folder <- "asterias_full_500km_2012_2021_V5"
   message("Asterias Data Loaded")
 } else if(species == "Caulerpa"){
-  input_folder <- "caulerpa_full_500km_2012_2021_V4"
+  input_folder <- "caulerpa_full_500km_2012_2021_V5"
   message("Caulerpa Data Loaded")
 } else if(species == "Sabella"){
-  input_folder <- "sabella_full_500km_2012_2021_V4"
+  input_folder <- "sabella_full_500km_2012_2021_V5"
   message("Sabella Data Loaded")
 } else if(species == "Charybdis"){
-  input_folder <- "charybdis_full_500km_2012_2021_V4"
+  input_folder <- "charybdis_full_500km_2012_2021_V5"
   message("Charybdis Data Loaded")
 }
 
@@ -196,26 +216,9 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 
 ```
 
-```{r}
-# setWavPlayer("C:/Program Files/Windows Media Player/wmplayer.exe")
-# 
-# # Read the MP3 audio file
-# audio_data <- readMP3(file.path(wip_r_directory, "sounds/Heavy_armour_here.mp3"))
-# audio_data_normalized <- normalize(audio_data)
-# 
-# system('"C:/Program Files/VideoLAN/VLC/vlc.exe" "C:/Users/KyleH/AppData/Local/Temp/Rtmp2P7nIp/tuneRtemp.wav"')
-# 
-# # Play the normalized audio
-# play(audio_data_normalized, player = "C:/Program Files/VideoLAN/VLC/vlc.exe")
-
-
-
-```
-
 # Import Data
 
 ```{r Import netcdf4 file}
-
 # read all files in a directory file.path(inputs) that match the pattern "stats_gridded_age_heat_maps.nc"
 full_path <- file.path(inputs, input_folder)
 pattern <- "stats_gridded_age_heat_maps.nc"
@@ -265,7 +268,63 @@ nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
 ```{r import Release points}
 release.sf <-   st_read(file.path(wip_gis_directory, "release_points_V1.shp"))
 
+# Create release sf with updated points
+release.df <- data.frame(rls_pnt = c("Bay of Islands", 
+                                     "Whangarei (Northport)", 
+                                     "Auckland (Waitemata)", 
+                                     "Tryphena Harbour (Great Barrier Island)", 
+                                     "Coromandel",
+                                     "Great Mercury Island", 
+                                     "Tauranga", 
+                                     "Gisborne", 
+                                     "Taranaki", 
+                                     "Napier", 
+                                     "Wellington",  
+                                     "Marlbourough Sounds", 
+                                     "Nelson", 
+                                     "Picton", 
+                                     "Havelock", 
+                                     "Lyttleton", 
+                                     "Timaru", 
+                                     "Milford Sound", 
+                                     "Dunedin (Port Chalmers)", 
+                                     "Bluff", 
+                                     "Stewart Island"),
+                            x = c(174.10454, 174.48577, 174.78007, 175.39121, 175.47385, 175.77289, 176.17783, 178.01400, 174.04109, 176.91264, 174.83900, 173.85736, 173.27195, 174.02158,173.76990, 172.71692, 171.26325, 167.80224, 170.52268, 168.34934, 168.12928 ),
+                            y = c(-35.27076, -35.82864, -36.83625, -36.26189, -36.77519, -36.60053, -37.65516, -38.68000, -39.05710, -39.47149, -41.27235, -41.14668, -41.25759, -41.26331,  -41.27549, -43.61146, -44.38661, -44.56204, -45.88077, -46.59581, -46.97323)) 
+
+release_1984.sf <- st_as_sf(release.df, coords = c("x", "y"), crs = 4326)
+
+release.sf <- release_1984.sf %>%
+                        mutate(name = 1:21) %>%
+                        sf::st_transform(crs = 2193)
+
+plot(release.sf$geometry)
+
 ```
+
+[, ], # Bay of Islands - 
+[, ], # Whangarei - 617
+[, ], # Auckland - 28
+[, ], # Tryphena Harbour GBI - 1131
+[, ], # Coromandel - 1720
+[, ], # Great Mercury Island - 1108
+[, ], # Tauranga - 560
+[, ], # Gisborne - 167
+[, ], # Taranaki - 381 
+[, ], # Napier - 373
+[, ], # Wellington - 609
+[, ], # Marlborough Sounds - 1158 = might have to tweak this one 
+[, ], # Nelson - 378
+[, ], # Picton - 423
+[, ], # Havelock - 194
+[, ], # Lyttelton - 316
+[, ], # Timaru - 567
+[, ], # Milford Sound - 1042
+[, ], # Dunedin (Port Chalmers) - 137
+[, ], # Bluff - 54
+[, ]  # Stewart Island - 1711 
+
 
 ```{r Import habitat raster}
 # read in raster
@@ -375,9 +434,9 @@ release_ll.df
 # plot(st_geometry(nz_coastline$geometry), col = "black",
 #      add = TRUE)
 
-# if(save_outputs){
-#   st_write(release.sf, file.path(wip_gis_directory, "release_points_V1.shp"))
-# }
+if(save_outputs){
+  st_write(release.sf, file.path(wip_gis_directory, paste0("release_points_", version, ".shp")))
+}
 
 ```
 
@@ -442,10 +501,10 @@ for(release in 1:length(lat.list)){
   # Bind back into arrays
   lat.ar <- array(unlist(lat_mat.list), 
                                    dim = c(dim(lat_mat.list[[1]])[1], dim(lat_mat.list[[1]])[1], 
-                                           5))
+                                           portId))
   lon.ar <- array(unlist(lon_mat.list), 
                                  dim = c(dim(lon_mat.list[[1]])[1], dim(lon_mat.list[[1]])[1], 
-                                         5))
+                                         portId))
   
   
   lat_subset  <- lat.ar[,,subset]
@@ -478,11 +537,11 @@ for(year in seq_along(heatmap_ncdf4.list)){
 
 
 # Create empty list to catch output
-result.ar <- array(0, dim = c(501, 501, 5))
+result.ar <- array(0, dim = c(501, 501, portId))
 
 
 # Sum the values across all years for each site
-for (site in 1:5) {
+for (site in 1:portId) {
     for (year in 1:10) {
         result.ar[,,site] <- result.ar[,,site] + count.list[[year]][,,site]
     }
@@ -658,7 +717,7 @@ for(release_point in seq_along(raster_particle.list)){
 
 ```
 
-### Calculate observed dispersal means
+# Calculate observed dispersal means
 
 ```{r}
 species_occ.df <- species_nodes.df %>%
@@ -695,13 +754,13 @@ emperical.df
 ```
 
 
-### Calculate Distance vs Probability
+# Calculate Distance vs Probability
 
 ```{r Calculate Distance vs Probability Potential Dispersal}
 # Create empty list
 distance_particle.list <- vector("list", length = length(raster_particle.list))
 
-release.list <- split(release.sf, release.sf$rls_pnt)
+release.list <- split(release.sf, release.sf$name)
 
 
 for(release_point in seq_along(raster_particle.list)){
@@ -747,7 +806,7 @@ distance_particle.df <- do.call(rbind, distance_particle.list)
 # Create empty list
 distance_particle_mask.list <- vector("list", length = length(raster_particle_mask.list))
 
-release.list <- split(release.sf, release.sf$rls_pnt)
+release.list <- split(release.sf, release.sf$name)
 
 
 for(release_point in seq_along(raster_particle_mask.list)){
@@ -889,17 +948,17 @@ distance_combined.df
 
 if(save_outputs == TRUE){
   write.csv(distance_combined.df,
-            file.path(processed_output_directory, species, "/", paste0(species, "_combined_distance_summary_v7.csv")),
+            file.path(processed_output_directory, species, "/", paste0(species, "_combined_distance_summary_", version, ".csv")),
             row.names = FALSE)
   message("saved combined distance summary")
   
 }
 
 # Save out RDS file
-saveRDS(distance_combined.df, file.path(wip_r_directory, paste0(species, "_Dispersal_Distances_v7.rds")))
+saveRDS(distance_combined.df, file.path(wip_r_directory, paste0(species, "_Dispersal_Distances_", version, ".rds")))
 
 # load all RDS files with wip_r_directory in name
-disp_dist_files <- list.files(wip_r_directory, pattern = "_Dispersal_Distances_v7", full.names = TRUE)
+disp_dist_files <- list.files(wip_r_directory, pattern = paste0("_Dispersal_Distances_", version), full.names = TRUE)
 
 # Load all RDS files
 disp_dist_data <- lapply(disp_dist_files, readRDS)
@@ -918,7 +977,7 @@ disp_dist_data.df
 
 if(save_outputs == TRUE){
   write.csv(disp_dist_data.df,
-            file.path(processed_output_directory,  "combined_distance_summary_all_v7.csv"),
+            file.path(processed_output_directory,  paste0("combined_distance_summary_all_", version, ".csv")),
             row.names = FALSE)
   message("saved combined dispersal distance summary")
   
@@ -1022,40 +1081,40 @@ dist_prob.plot
 # Save output
 if(save_outputs == TRUE){
   ggsave(file.path(figure_directory,
-                   paste0(species, "_Distance_Probability_Curve_v7.png")),
+                   paste0(species, "_Distance_Probability_Curve_", version, ".png")),
          plot = dist_prob.plot, 
          width = 10, height = 6)
   message("Distance Probability Plot Saved")
 }
 
 # Save out RDS file
-saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_v7.rds")))
+saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_", version, ".rds")))
 
-# load all RDS files with wip_r_directory in name
-dist_prob_files <- list.files(wip_r_directory, pattern = "Distance_Probability_Curve_v7", full.names = TRUE)
-
-# Load all RDS files
-dist_prob_plots <- lapply(dist_prob_files, readRDS)
-
-# # Combine all plots
-# dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
+# # load all RDS files with wip_r_directory in name
+# dist_prob_files <- list.files(wip_r_directory, pattern = paste0("Distance_Probability_Curve_", version), full.names = TRUE)
+# 
+# # Load all RDS files
+# dist_prob_plots <- lapply(dist_prob_files, readRDS)
+# 
+# # # Combine all plots
+# # dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
+# # dist_prob_combined
+# 
+# dist_prob_combined <- ggpubr::ggarrange(dist_prob_plots[[3]], dist_prob_plots[[2]], dist_prob_plots[[1]],
+#                                              labels = c("A", "B", "C"),
+#                                              # common.legend = TRUE,
+#                                              ncol = 1,
+#                                              nrow = 3)
 # dist_prob_combined
-
-dist_prob_combined <- ggpubr::ggarrange(dist_prob_plots[[3]], dist_prob_plots[[2]], dist_prob_plots[[1]],
-                                             labels = c("A", "B", "C"),
-                                             # common.legend = TRUE,
-                                             ncol = 1,
-                                             nrow = 3)
-dist_prob_combined
-
-# Save combined plot
-if(save_outputs == TRUE){
-  ggsave(file.path(figure_directory,
-                   paste0("Distance_Probability_Curve_Combined_V7.png")),
-         plot = dist_prob_combined,
-         width = 10, height = 8)
-  message("Combined Discrete Dispersal Kernel Plot Saved")
-}
+# 
+# # Save combined plot
+# if(save_outputs == TRUE){
+#   ggsave(file.path(figure_directory,
+#                    paste0("Distance_Probability_Curve_Combined_", version, ".png")),
+#          plot = dist_prob_combined,
+#          width = 10, height = 8)
+#   message("Combined Discrete Dispersal Kernel Plot Saved")
+# }
 
 
 ```
@@ -1089,7 +1148,7 @@ raster_max <- max(max_values)
 raster_max
 ```
 
-## Combine into a single raster
+# Combine into a single raster
 
 ```{r Combine particle raster into a single raster}
 # Create empty list to store the outputs
@@ -1219,7 +1278,8 @@ hist(vals)
 
 sum(raster_connectivity.list[[3]]$layer)
 
-plot(raster_connectivity.list[[3]])
+plot(raster_connectivity.list[[21]])
+
 length(raster_connectivity.list)
 ```
 
@@ -1254,13 +1314,14 @@ plot(raster_realised_connectivity.list[[3]])
 site_probability.df <- do.call(rbind, site_probability.list)
 
 # save out as rds
-saveRDS(site_probability.df, file = file.path(wip_r_directory, paste0("site_probability_", target_species, "_v7.rds")))
+saveRDS(site_probability.df, 
+        file = file.path(wip_r_directory, paste0("site_probability_", target_species,"_", version, ".rds")))
 
 # load all RDS files with wip_r_directory in name
 site_prob_files <- list.files(wip_r_directory, pattern = "site_probability_", full.names = TRUE)
 
 # filter those in site_prob_files with v7
-site_prob_files <- site_prob_files[grep("v7", site_prob_files)]
+site_prob_files <- site_prob_files[grep(version, site_prob_files)]
 
 # Load all RDS files
 sote_prob_data <- lapply(site_prob_files, readRDS)
@@ -1285,7 +1346,7 @@ site_prob_box_plot
 
 if(save_outputs == TRUE){
   ggsave(file.path(figure_directory,
-                   paste0("combined_site_probability_plot_V7.png")),
+                   paste0("combined_site_probability_plot_", version, ".png")),
          plot = site_prob_box_plot,
          width = 8, height = 6)
   message("Combined Site Probability Plot Saved")
@@ -1323,10 +1384,12 @@ release_points.df <- release.sf %>%
                               dplyr::mutate(lat = unlist(map(release.sf$geometry,2)),
                                             lon = unlist(map(release.sf$geometry,1))) %>%
                                slice(1:portId) %>%
-                              mutate(node_name = portNames) %>%
-                              rename(nID = rls_pnt) %>%
+                              mutate(node_name = rls_pnt) %>%
+                              rename(nID = name) %>%
                               dplyr::select(nID, node_name, lat, lon) %>%
                               st_drop_geometry()
+
+
 
 # COmbine into node list
 combined_nodes.df <- rbind(release_points.df, habitat_nodes.df)
@@ -1398,10 +1461,10 @@ prop_reach.df2 <- prop_reach.df %>%
                                       
 
 # Save out RDS file
-saveRDS(prop_reach.df2, file.path(wip_r_directory, paste0(species, "_proportion_reached_v7.rds")))
+saveRDS(prop_reach.df2, file.path(wip_r_directory, paste0(species, "_proportion_reached_", version, ".rds")))
 
 # # load all RDS files with wip_r_directory in name
-# patch_files <- list.files(wip_r_directory, pattern = "_proportion_reached_v7", full.names = TRUE)
+# patch_files <- list.files(wip_r_directory, pattern = paste0("_proportion_reached_", version), full.names = TRUE)
 # 
 # # Load all RDS files
 # patch_data <- lapply(patch_files, readRDS)
@@ -1419,10 +1482,10 @@ patches_reached.df <- edgelist.df %>%
                                   mutate(species = target_species)
 
 # Save out RDS file
-saveRDS(patches_reached.df, file.path(wip_r_directory, paste0(species, "_patches_reached_v7.rds")))
+saveRDS(patches_reached.df, file.path(wip_r_directory, paste0(species, "_patches_reached_", version, ".rds")))
 
 # load all RDS files with wip_r_directory in name
-patch_files <- list.files(wip_r_directory, pattern = "_patches_reached_v7", full.names = TRUE)
+patch_files <- list.files(wip_r_directory, pattern = paste0("_patches_reached_", version), full.names = TRUE)
 
 # Load all RDS files
 patch_data <- lapply(patch_files, readRDS)
@@ -1448,7 +1511,7 @@ patch.plot
 
 if(save_outputs == TRUE){
   ggsave(file.path(figure_directory,
-                   paste0("Habitat_patches_reached_per_release_V7.png")),
+                   paste0("Habitat_patches_reached_per_release_", verison, ".png")),
          plot = patch.plot,
          width = 8, height = 6)
   message("Combined Habitat Patches Reached Plot Saved")
@@ -1486,9 +1549,13 @@ summary(real_disp.net)
 ```
 
 ```{r Write out network as shapefiles}
-MSEaC::igraph2shp(real_disp.net, 
-                  shpOut = file.path(processed_output_directory, species, paste0(species, "_realised_dispersal_network_v7")), 
-                  CRSVal = "EPSG:2193")
+if(save_outputs == TRUE){
+  MSEaC::igraph2shp(real_disp.net, 
+                    shpOut = file.path(processed_output_directory, species, paste0(species, "_realised_dispersal_network_", version)), 
+                    CRSVal = "EPSG:2193")
+}
+
+
 ```
 
 ```{r}
@@ -1526,7 +1593,7 @@ MSEaC::igraph2shp(real_disp.net,
 ## Connectivity Heatmaps
 ```{r Plot raster connectivity}
 # split release.sf into list of each point
-release.list <- split(release.sf, release.sf$rls_pnt)
+release.list <- split(release.sf, release.sf$name)
 
 # Create empty list
 raster_plot.list <- list()
@@ -1561,9 +1628,9 @@ for (release_point in seq_along(raster_connectivity.list)) {
       if(save_outputs){
         tmap_save(combined_heatmap.plot[[release_point]],
                 filename = file.path(processed_output_directory, species, "/",
-                                     paste0(release_points[release_point], "_heatMap_v7.png")),
+                                     paste0(release_points[release_point], "_heatMap_", version, ".png")),
                 width = 12, height = 12, units = "in", dpi = 300)
-            print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_v7.png"))
+            print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_", version, ".png"))
                   }
 }
 
@@ -1618,7 +1685,7 @@ for (release_point in seq_along(raster_connectivity.list)) {
 Need to convert this plot to go across all sites for 4 weeks?? Relativise as percentage of cells?
 ```{r Plot Connectivity}
 # # split release.sf into list of each point
-# release.list <- split(release.sf, release.sf$rls_pnt)
+# release.list <- split(release.sf, release.sf$name)
 # 
 # # Create lists to catch output
 # connectivity_multiplot  <- vector("list", length = length(connectivity.list))
@@ -1678,10 +1745,10 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 #   # Save multiplot
 #   if(save_outputs){
 #     ggsave(file.path(processed_output_directory, species, "/",
-#                    paste0(release_points[release_point], "_multiPlot_connectivity_v7.png")),
+#                    paste0(release_points[release_point], "_multiPlot_connectivity_", version, ".png")),
 #          plot = connectivity_multiplot[[release_point]],
 #          width = 12, height = 12, dpi = 300)
-#      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_v7.png"))
+#      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_", version, ".png"))
 #   }
 #   
 # 
@@ -1707,10 +1774,10 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 # 
 # if(save_outputs){
 #   ggsave(file.path(processed_output_directory, species, "/",
-#                    paste0(target_species, "_overall_connectivity_v7.png")),
+#                    paste0(target_species, "_overall_connectivity_", version, ".png")),
 #          plot = overall_connectivity.plot,
 #          width = 12, height = 12, dpi = 300)
-#   print(paste("Saved ", species, " combined plot as", target_species, "_overall_connectivity_v7.png"))
+#   print(paste("Saved ", species, " combined plot as", target_species, "_overall_connectivity_", version, ".png"))
 # }
 
 
@@ -1752,6 +1819,8 @@ if(convex){
         raster_connectivity2 <- reclassify(raster_connectivity, cbind(c(-Inf, threshold_value), # lower bound
                                                c(threshold_value, NA),   # Upper bound
                                                c(NA, NA)))  
+        } else {
+          raster_connectivity2 <- raster_connectivity
         }
       
      # convert raster cells with positive values to points in an sf object
@@ -1826,11 +1895,11 @@ if(convex){
     # Save multiplot
     if(save_outputs){
                     ggsave(file.path(processed_output_directory, species, "/",
-                                    paste0(release_points[release_point], "_multiPlot_ConvexHull", "_v7.png")),
+                                    paste0(release_points[release_point], "_multiPlot_ConvexHull_", version, ".png")),
                          plot = extent_plot.list[[release_point]],
                          width = 12, height = 12, dpi = 300)
       
-      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_ConvexHull_v7.png"))
+      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_ConvexHull_", version, ".png"))
       }
     
   }
@@ -1849,7 +1918,7 @@ if(convex){
 #   if(save_outputs){
 #     
 #     write.csv(stats.df, 
-#               file.path(processed_output_directory, species, "/", paste0(species, "_dispersal_stats_v7.csv")), 
+#               file.path(processed_output_directory, species, "/", paste0(species, "_dispersal_stats_", version, ".csv")), 
 #               row.names = FALSE)
 #     print(paste("Saved ", species, " dispersal stats"))
 # }
@@ -1977,11 +2046,11 @@ if(convex){
     # Save multiplot
     if(save_outputs){
                     ggsave(file.path(processed_output_directory, species, "/",
-                                    paste0(release_points[release_point], "_realised_ConvexHull", "_v7.png")),
+                                    paste0(release_points[release_point], "_realised_ConvexHull_", version, ".png")),
                          plot = extent_real_plot.list[[release_point]],
                          width = 12, height = 12, dpi = 300)
       
-      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_realised_ConvexHull_v7.png"))
+      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_realised_ConvexHull_", version, ".png"))
       }
     
   }
@@ -2000,7 +2069,7 @@ if(convex){
 #   if(save_outputs){
 #     
 #     write.csv(stats_real.df, 
-#               file.path(processed_output_directory, species, "/", paste0(species, "_dispersal_realised_stats_v7.csv")), 
+#               file.path(processed_output_directory, species, "/", paste0(species, "_dispersal_realised_stats_", version, ".csv")), 
 #               row.names = FALSE)
 #     print(paste("Saved ", species, " realised dispersal stats"))
 # }
@@ -2030,7 +2099,7 @@ stats_combined.df2
 if(save_outputs){
     
     write.csv(stats_combined.df2, 
-              file.path(processed_output_directory, species, "/", paste0(species, "_dispersal_combnied_stats_v7.csv")), 
+              file.path(processed_output_directory, species, "/", paste0(species, "_dispersal_combnied_stats_", version, ".csv")), 
               row.names = FALSE)
     print(paste("Saved ", species, " combined dispersal stats"))
 }
@@ -2057,7 +2126,7 @@ stats_combined.df3 <- stats_combined.df2 %>%
                                                release_point = ifelse(release_point == "Tauranga", 5, release_point),
                                                species = target_species) 
 
-saveRDS(stats_combined.df3, file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_v7.rds")))
+saveRDS(stats_combined.df3, file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_", version, ".rds")))
 
 # 
 # 
@@ -2090,14 +2159,14 @@ saveRDS(stats_combined.df3, file.path(wip_r_directory, paste0(species, "_spatial
 # #                                          cols = 1)
 # # stats_combined.plot
 # # Save out RDS file
-# saveRDS(area_combined.plot, file.path(wip_r_directory, paste0(species, "_area_dispersal_v7.rds")))
-# saveRDS(max_dist_combined.plot, file.path(wip_r_directory, paste0(species, "_max_dist_dispersal_v7.rds")))
+# saveRDS(area_combined.plot, file.path(wip_r_directory, paste0(species, "_area_dispersal_", version, ".rds")))
+# saveRDS(max_dist_combined.plot, file.path(wip_r_directory, paste0(species, "_max_dist_dispersal_", version, ".rds")))
 
 
 
 
 # load all RDS files with wip_r_directory in name
-disp_spat_files <- list.files(wip_r_directory, pattern = "_spatial_stats_combined_v7", full.names = TRUE)
+disp_spat_files <- list.files(wip_r_directory, pattern = paste0("_spatial_stats_combined_", version), full.names = TRUE)
 
 # Load all RDS files
 disp_spat_data <- lapply(disp_spat_files, readRDS)
@@ -2153,7 +2222,7 @@ comb_spat_dist.plot
 
 # save it out
 if(save_outputs){
-    ggsave(file.path(figure_directory, "dispersal_spatial_stats_v8.png"),
+    ggsave(file.path(figure_directory, paste0("dispersal_spatial_stats_", version, ".png")),
            comb_spat_dist.plot,
            width = 12, height = 9, dpi = 300)
 }
@@ -2455,7 +2524,7 @@ Check percentages are calculated correctly here.
 # # write out output
 # if(save_outputs){
 # write.csv(intersection.df3, 
-#           file.path(processed_output_directory, paste0(target_species, "_incursion_v7.csv")), 
+#           file.path(processed_output_directory, paste0(target_species, "_incursion_v8.csv")), 
 #           row.names = FALSE)
 # }
 # 
@@ -2467,7 +2536,7 @@ Check percentages are calculated correctly here.
 #                       distinct() %>%
 #                       mutate(reached = ifelse(is.na(site), FALSE, TRUE))
 # if(save_outputs){
-#   write_sf(invaded_nodes.sf, file.path(wip_gis_directory, paste0(target_species, "_invaded_nodes_v7.shp")))
+#   write_sf(invaded_nodes.sf, file.path(wip_gis_directory, paste0(target_species, "_invaded_nodes_v8.shp")))
 # }
 # # write out clean invaded nodes
 # clean_nodes_invaded.sf <- clean_nodes.df %>%
@@ -2475,7 +2544,7 @@ Check percentages are calculated correctly here.
 #                               dplyr::select(nID, Node_name, site, geometry) %>%
 #                               distinct()
 # if(save_outputs){
-#   write_sf(clean_nodes_invaded.sf, file.path(wip_gis_directory, paste0(target_species, "_clean_nodes_v7.shp")))
+#   write_sf(clean_nodes_invaded.sf, file.path(wip_gis_directory, paste0(target_species, "_clean_nodes_v8.shp")))
 # }
 ```
 
@@ -2526,11 +2595,12 @@ if(threshold == TRUE){
 
 # write out raster
 if(save_outputs){
-writeRaster(combined_raster.sr2, 
-            file.path(processed_output_directory, 
-                      paste0(target_species, "_combined_raster_V7.img")), 
-            overwrite = TRUE)
-  message("Combined dispersal raster written to file")
+  writeRaster(combined_raster.sr2, 
+              file.path(processed_output_directory, species,
+                        paste0(target_species, "_combined_raster_", version, ".img")), 
+              overwrite = TRUE)
+  message("Combined dispersal raster written to file as",  file.path(processed_output_directory, species,
+                        paste0(target_species, "_combined_raster_", version, ".img")))
 }
 
 
@@ -2540,21 +2610,30 @@ writeRaster(combined_raster.sr2,
 colorRampPalette(c("#d17014", "#ffd01a"))(5)
 
 purple_red_yellow <- colorRampPalette(c("#660066", "#FF0000","#FFFF00"))
+# make light blue to dark blue colour palette
+blue_palette <- colorRampPalette(c("darkblue", "lightblue"))
+
 
 max_value <- global(combined_raster.sr2, max, na.rm = TRUE)[[1]]
 
 combined_raster.plot <- tm_shape(combined_raster.sr2, projection = crs(combined_raster.sr2)) +
                                   tm_raster(col = "layer", title = "Raster Connectivity", 
-                                            palette = purple_red_yellow(20),
-                                            breaks = seq(0, max_value, length.out = 20), 
-                                            legend.show = FALSE
+                                            palette = blue_palette(5),
+                                            breaks = seq(0, max_value, length.out = 5),  # Adjust breaks for smoother gradient
+                                            legend.show = FALSE  # Show the legend
                                             ) +
                                   tm_layout(main.title = paste0(species, " Larval Dispersal"),
-                                            # legend.position = c("right", "bottom")
+                                            legend.position = c("right", "bottom")  # Optional legend position
                                             ) +
                                   tm_shape(NZ.sf) +
-                                    tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
-                                    tm_borders(lwd = 0.5, col = "gray20") 
+                                  # change the opacity below to 20%
+                                    tm_fill(col = "#3ab31d",  alpha = 0.2) +  # Fill NZ.sf with gray90
+                                    tm_borders(lwd = 0.5, col = "gray20") +
+                                  tm_shape(release.sf) +
+                                    tm_dots(col = "orange", 
+                                            shape = 3, 
+                                            size = 0.25, 
+                                            border.lwd = 2)
 
 combined_raster.plot
 
@@ -2603,7 +2682,7 @@ combined_raster.plot
 # # write out raster
 # if(save_outputs){
 # writeRaster(combined_incursion_raster.sr, 
-#             file.path(wip_gis_directory, paste0(target_species, "_combined_incursion_raster_v7.img")), 
+#             file.path(wip_gis_directory, paste0(target_species, "_combined_incursion_raster_v8.img")), 
 #             overwrite = TRUE)
 #     message("Combined incursion dispersal raster written to file")
 # 
@@ -2613,8 +2692,8 @@ combined_raster.plot
 # incursion_release.sf <- release.sf %>%
 #                                   filter(rls_pnt %in% incursions)
 # if(save_outputs){
-#   st_write(incursion_release.sf, 
-#            file.path(wip_gis_directory, paste0(target_species, "_incursion_release_points_v7.shp")),
+#   st_write(incursion_release.sf,
+#            file.path(wip_gis_directory, paste0(target_species, "_incursion_release_points_v8.shp")),
 #            append = FALSE)
 # }
 ```
@@ -2638,7 +2717,7 @@ combined_raster.plot
 
 ```{r Write out spatial stats}
 # if(save_outputs){
-#   write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats_v7.csv"))))
+#   write_csv(stats.df, file.path(processed_output_directory, species, "/", paste0(paste0(species, "_Spatial_Stats_", version, ".csv"))))
 #   }
 ```
 
