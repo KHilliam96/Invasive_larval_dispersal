@@ -1,4 +1,5 @@
 import numpy as np
+import json
 
 from oceantracker.main import OceanTracker
 from plot_oceantracker import plot_statistics, plot_tracks
@@ -19,7 +20,7 @@ if __name__ == '__main__':
 
 
     # biological settings
-    pulse_size = 50000          # 50,000  
+    pulse_size = 5          # 50,000  
     start_month = 10            # October
     duration =  5*30*24*3600    # season length 
     max_age = 4*7*24*3600       # weeks for PLD - 28 days
@@ -30,14 +31,11 @@ if __name__ == '__main__':
 
     # run settings
     start_day = 28                # day of the month larval release starts
-    # runDurationInDays = 365     # days for a year
-    # resuspensionThreshold = 0
     release_interval = 5*24*3600  # seconds between releasing particles - every 5 days
-
- 
+    output_name = 'charybdis_full_500km_2012_2021_V5' # name for the output files
 
     # release_locations
-    x0 = [[-35.27076, 174.10454], # Bay of Islands - 
+    x0 = [[-35.27076, 174.10454], # Bay of Islands - 1039
          [-35.82864, 174.48577], # Whangarei - 617
          [-36.83625, 174.78007], # Auckland - 28
          [-36.26189, 175.39121], # Tryphena Harbour GBI - 1131
@@ -71,11 +69,22 @@ if __name__ == '__main__':
     root_input_dir = f'/hpcfreenas/hindcast/NZ_region/OceanNumNZ-2022-06-20/final_version/' # folder to search for hindcast files, sub-dirs will, by default, also be searched
     root_output_dir = '/hpcfreenas/kyleh'
 
-   
+    # habitat polygons
+    # import json file of polygons from GIS, open with open ('c/')
+    with open(f'/home/benk/kyle_Dir/substrate_hard_shallow_V1.json', 'r') as file:
+        polygon = json.load(file)
+
+
+    polygon_list = list()
+    for feature in polygon['features']:
+        polygon_coords = feature['geometry']['rings'][0]
+        new_poly = dict(points=polygon_coords, user_polygonID=feature['attributes']['FID'])
+        polygon_list.append(new_poly)
+
+
     # setup
     ot = OceanTracker()
 
-    output_name = 'charybdis_full_500km_2012_2021_V5' # name for the output files
 
     # ot.settings method use to set basic settings
     ot.settings(output_file_base = output_name,     # name used as base for output files
@@ -83,13 +92,15 @@ if __name__ == '__main__':
                 time_step = 15*60.,                 # 15 min time step as seconds
                 write_tracks = False,
                 )
+     
+
     # ot.set_class, sets parameters for a named class
     ot.add_class('reader',
                  input_dir = root_input_dir,   # folder to search for hindcast files, sub-dirs will, by default, also be searched
                  file_mask = 'NZ*.nc')         # hindcast file mask
 
     ot.add_class('particle_statistics',
-                class_name = 'oceantracker.particle_statistics.gridded_statistics.GriddedStats2D_ageBased',
+                 class_name = 'oceantracker.particle_statistics.gridded_statistics.GriddedStats2D_ageBased',
                  name = f'heat_maps',                   # user must provide a name for group first
                  release_group_centered_grids = True,
                  update_interval = 3600.,          # seconds between counts - 1 hour
@@ -97,9 +108,19 @@ if __name__ == '__main__':
                  grid_span = [500000., 500000.],        # meters around release point
                 #  age_bin_size = 7*24*3600.,           # bin size in seconds - currently in weeks
                  age_bin_size = max_age,                # bin size in seconds - currently in weeks
-                min_age_to_bin = minAgeToBin,           # only count particles older than this
-                max_age_to_bin = maxAgeToBin,           # only count particles younger than this
+                 min_age_to_bin = minAgeToBin,          # only count particles older than this
+                 max_age_to_bin = maxAgeToBin,          # only count particles younger than this
                  )
+    
+    # Settle particles in habitat polygons
+    ot.add_class('trajectory_modifiers',
+                class_name = 'SettleInPolygon',
+                polygon_list = polygon_list,  # Pass the full polygon list here
+                probability_of_settlement = 1,
+                settlement_duration = 100*24*3600,
+                beginning_competency = minAgeToBin)
+    
+    # polygon statistics can generate connectivity matrix
     
 
 for n_year, year in enumerate(range(2012, 2021 + 1)):  

@@ -9,18 +9,13 @@ library(rgdal)
 library(tidyverse)
 
 ## Parameters
-project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data/3_nonCodeWIP"
 setwd(project_directory)
-inputs <- file.path(project_directory, "1_rawInputs")
-wip_gis_directory <- file.path(project_directory, "3_nonCodeWIP")
-processed_output_directory <- file.path(project_directory, "4_cleanOutputs")
-figure_directory <- file.path(project_directory, "5_manuscriptFigures")
-
 
 # Shapefile of points to cluster
-myPoints <- sf::st_read(file.path(wip_gis_directory, "hard_substrate_4kmscaled_100cells.shp"))
-OutNamePre<-'hard_substrate_4km'
-myDist<-12.5 #km
+myPoints <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data/3_nonCodeWIP/substrate_hard_shallow_1000m.shp"
+OutNamePre<-'sub_hard_1000m'
+myDist<-15 #km
 
 
 today <- Sys.Date()
@@ -65,7 +60,7 @@ cluster_planning_units <- function(points, distance) {
 }
 
 #ReadData
-habitat_points <- myPoints
+habitat_points <- st_read(myPoints)
 
 # Add an ID column
 habitat_points <- tibble::rowid_to_column(habitat_points,"id")
@@ -77,16 +72,18 @@ planning_unit_points <- cluster_planning_units(habitat_points, myDist.m)
 
 head(planning_unit_points)
 
-plot(planning_unit_points$geometry)
+plot(planning_unit_points)
 
 planning_unit_points <- planning_unit_points %>%
   rename(pu_id = Clust)
 
+length(unique(planning_unit_points$pu_id))
+
 # Save the planning units so can open in GIS
 
 st_write(planning_unit_points,
-         wip_gis_directory,
-         layer = paste(OutNamePre,myDist, today, sep = "_"),
+         project_directory,
+         layer = paste(OutNamePre, myDist, "V1", sep = "_"),
          driver = "ESRI Shapefile")
 
 #Cluster stats
