@@ -6,7 +6,6 @@ import json
 import netCDF4 as nc
 
 ## Modelling set up
-
 hindcastDir = r'/hpcfreenas/hindcast/NZ_region/OceanNumNZ-2022-06-20/final_version/'
 hindcastMask = 'NZ*.nc'
 outputDir = r'/hpcfreenas/kyleh'
@@ -107,12 +106,12 @@ if __name__ == '__main__':
 
         ## Create parallel runs on dates ##
 
-        for n_year, year in enumerate(range(2012, 2021 + 1)):  
+        for nYear, year in enumerate(range(2012, 2021 + 1)):  
         # release_locations
         t0 = datetime(year,startMonth,startDay,)              # release start date - can change start day of the month
         for n, x in enumerate(x0):
                 t = t0.isoformat()
-                #print(n_year, year, 10, startDay, t)
+                #print(nYear, year, 10, startDay, t)
                 ot.add_class('release_groups', 
                     name = f'P{n:02d}',                        # user must provide a name for group first
             class_name = 'oceantracker.release_groups.point_release.PointRelease',
@@ -122,7 +121,7 @@ if __name__ == '__main__':
                     start = t,
                     max_age = maxAge,
                     duration = duration,            
-                    case = n_year
+                    case = nYear
                     ) 
         
         #for n,releasePolygon in enumerate(release_polygons):
