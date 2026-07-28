@@ -15,9 +15,9 @@ outputFileBase = 'charybdis_dispersal_v8'
 #nProcessors = 20
 
 # Physical parameters
-vertDispersionCoefficient = 0.001
-horzDispersionCoefficient = 0.1
-timeStep = 60 * 15 # seconds
+#vertDispersionCoefficient = 0.001
+#horzDispersionCoefficient = 0.1
+timeStep = 60 * 15              # 15 minutes
 
 # Biological parameters
 startDay = 28                   # day of the month larval release starts
@@ -25,7 +25,7 @@ startMonth = 10                 # Month larval release starts
 #releaseStartDate = '2015-09-01T00:00:00' # beginning of spawning season for scallops
 #releaseEndDate = '2016-03-30T00:00:00'
 duration =  5*30*24*3600        # season length 
-durationDays = 4 * 7            # Maximum PLD for charybdis: 4 weeks
+#durationDays = 4 * 7            # Maximum PLD for charybdis: 4 weeks
 releaseInterval = 5 * 24 * 3600 # once per five days
 pulseSize = 50
 minAge = 3 * 7 * 24 * 3600      # minimum competency
@@ -104,7 +104,7 @@ if __name__ == '__main__':
         #     EPSG_code = 2193,
         #    )
 
-        ## Create parallel runs on dates ##
+        ## Create parallel runs on years ##
 
         for nYear, year in enumerate(range(2012, 2021 + 1)):  
         # release_locations
