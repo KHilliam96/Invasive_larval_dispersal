@@ -21,20 +21,20 @@ horzDispersionCoefficient = 0.1
 timeStep = 60 * 15 # seconds
 
 # Biological parameters
-startDay = 28                # day of the month larval release starts
-startMonth = 10              # Month larval release starts
+startDay = 28                   # day of the month larval release starts
+startMonth = 10                 # Month larval release starts
 #releaseStartDate = '2015-09-01T00:00:00' # beginning of spawning season for scallops
 #releaseEndDate = '2016-03-30T00:00:00'
-duration =  5*30*24*3600    # season length 
-durationDays = 4 * 7 # Maximum PLD for charybdis: 4 weeks
+duration =  5*30*24*3600        # season length 
+durationDays = 4 * 7            # Maximum PLD for charybdis: 4 weeks
 releaseInterval = 5 * 24 * 3600 # once per five days
 pulseSize = 50
-minAge = 3 * 7 * 24 * 3600 # minimum competency
-maxAge = 4 * 7 * 24 * 3600 # 4 weeks for charybdis
-resuspensionThreshold = 0.0 # Charybdis larvae can swim, so could resuspend on their own
+minAge = 3 * 7 * 24 * 3600      # minimum competency
+maxAge = 4 * 7 * 24 * 3600      # 4 weeks for charybdis
+resuspensionThreshold = 0.0     # Charybdis larvae can swim, so could resuspend on their own
 
 # Release Locations
-x0 = [[-35.27076, 174.10454], # Bay of Islands - 1039
+x0 = [[-35.27076, 174.10454],   # Bay of Islands - 1039
         [-35.82864, 174.48577], # Whangarei - 617
         [-36.83625, 174.78007], # Auckland - 28
         [-36.26189, 175.39121], # Tryphena Harbour GBI - 1131
@@ -114,9 +114,9 @@ if __name__ == '__main__':
                 t = t0.isoformat()
                 #print(n_year, year, 10, startDay, t)
                 ot.add_class('release_groups', 
-                    name = f'P{n:02d}',                         # user must provide a name for group first
+                    name = f'P{n:02d}',                        # user must provide a name for group first
             class_name = 'oceantracker.release_groups.point_release.PointRelease',
-                    points = [x],                               # must be an N by 2 or 3 or list, convertible to a numpy array
+                    points = [x],                              # must be an N by 2 or 3 or list, convertible to a numpy array
                     release_interval = releaseInterval,        # seconds between releasing particles 
                     pulse_size = pulseSize,                    # number of particles released each release_interval
                     start = t,
@@ -171,9 +171,9 @@ if __name__ == '__main__':
 
         ot.add_class('particle_statistics',
                 class_name='oceantracker.particle_statistics.gridded_statistics2D.GriddedStats2D_ageBased',
-                grid_size=[500, 500],
+                grid_size=[500, 500],                   # Meters
                 # grid_center = [174.5607142333489, -36.03029054046232],
-                grid_span = [500000., 500000.],
+                grid_span = [500000., 500000.],         # Meters
                 min_age_to_bin = minAge,
                 max_age_to_bin = maxAge,
                 update_interval= 1 * 3600, # hourly update
