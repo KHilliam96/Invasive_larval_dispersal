@@ -22,12 +22,10 @@ timeStep = 60 * 15              # 15 minutes
 # Biological parameters
 startDay = 28                   # day of the month larval release starts
 startMonth = 10                 # Month larval release starts
-#releaseStartDate = '2015-09-01T00:00:00' # beginning of spawning season for scallops
-#releaseEndDate = '2016-03-30T00:00:00'
 duration =  5*30*24*3600        # season length 
 #durationDays = 4 * 7            # Maximum PLD for charybdis: 4 weeks
 releaseInterval = 5 * 24 * 3600 # once per five days
-pulseSize = 50
+pulseSize = 5                   # Number of particles - 5 for troubleshooting. Real run is 50,000
 minAge = 3 * 7 * 24 * 3600      # minimum competency
 maxAge = 4 * 7 * 24 * 3600      # 4 weeks for charybdis
 resuspensionThreshold = 0.0     # Charybdis larvae can swim, so could resuspend on their own
@@ -50,7 +48,7 @@ x0 = [[-35.27076, 174.10454],   # Bay of Islands - 1039
         [-41.27549, 173.76990], # Havelock - 194
         [-43.61146, 172.71692], # Lyttelton - 316
         [-44.38661, 171.26325], # Timaru - 567
-        [-44.54204, 167.79224], # Milford Sound - 1042 = ERROR
+        [-44.54204, 167.79224], # Milford Sound - 1042 = ERROR (on land in OceanNum)
         [-45.88077, 170.52268], # Dunedin (Port Chalmers) - 137
         [-46.59581, 168.34934], # Bluff - 54
         [-46.97323, 168.12928]  # Stewart Island - 1711 
@@ -61,8 +59,8 @@ x0 = [[-35.27076, 174.10454],   # Bay of Islands - 1039
 x0 = WGS84_to_NZTM(np.flip(np.asarray(x0), axis = 1))
 
 # Settlement habitat (hard substrate under 30m)
-with open(r'/home/benk/kyle_Dir/substrate_hard_shallow_V1.json') as f:
-            hard_substrate = json.load(f)
+with open(r'/home/benk/kyle_Dir/substrate_hard_shallow_V1.geojson') as f:
+            hard_substrate = geojson.load(f)
 polygon_list= list()
 for feature in hard_substrate['features']:
         polygon_coords = feature['geometry']['coordinates'][0][0]
@@ -96,14 +94,7 @@ if __name__ == '__main__':
             file_mask = hindcastMask, # hindcast netcdf file
             )
 
-        #ot.add_class('nested_readers',
-        #     #class_name = "oceantracker.reader.schism_reader.SCHISMreaderNCDF",
-        #     input_dir = nestedHindcastDir,
-        #     file_mask = nestedHindcastMask,
-        #     hgrid_file_name= nestedHGridPath,
-        #     EPSG_code = 2193,
-        #    )
-
+        
         ## Create parallel runs on years ##
 
         for nYear, year in enumerate(range(2012, 2021 + 1)):  
@@ -124,21 +115,6 @@ if __name__ == '__main__':
                     case = nYear
                     ) 
         
-        #for n,releasePolygon in enumerate(release_polygons):
-         #       ot.add_class('release_groups', name = f'release_bed_{n}',
-         #               class_name = 'oceantracker.release_groups.polygon_release.PolygonRelease',  # use a polygon release
-         #               points = releasePolygon['points'],  # must be an N by 2 or 3 or list, convertible to a numpy array
-         #               pulse_size = pulseSize,  # number of particles released each release_interval
-         #               max_cycles_to_find_release_points = 100,
-         #               start = releaseStartDate,
-         #               end = releaseEndDate,
-         #               max_age = maxAge,
-         #               release_interval = releaseInterval,
-         #               z_min = -10,
-         #               z_max = -0.1,
-         #               user_release_group_name=f'release_bed{n}',
-         #               )
-
         # alter default re-suspension class's default settings
         ot.add_class('resuspension',
               critical_friction_velocity=resuspensionThreshold)  # only re-suspend particles if friction vel. exceeds this value
@@ -158,15 +134,15 @@ if __name__ == '__main__':
                  probability_of_settlement = 1,
                  )
 
-        #ot.add_class('particle_statistics', name='Connectivity_matrix',
-        #         class_name='oceantracker.particle_statistics.polygon_statistics.PolygonStats2D_ageBased',
-        #         start= '2015-09-01T00:00:00',
-        #         end='2016-04-30T00:00:00',
-        #         polygon_list=settlement_polygons,
-        #         min_age_to_bin = 3*7*24*3600,
-        #         max_age_to_bin = maxAge,
-        #         update_interval= 24*3600,
-        #          )
+        ot.add_class('particle_statistics', name='Connectivity_matrix',
+                 class_name='oceantracker.particle_statistics.polygon_statistics.PolygonStats2D_ageBased',
+                 start= '2015-09-01T00:00:00',
+                 end='2016-04-30T00:00:00',
+                 polygon_list=settlement_polygons,
+                 min_age_to_bin = minAge,
+                 max_age_to_bin = maxAge,
+                 update_interval= 24*3600,
+                  )
 
         ot.add_class('particle_statistics',
                 class_name='oceantracker.particle_statistics.gridded_statistics2D.GriddedStats2D_ageBased',
