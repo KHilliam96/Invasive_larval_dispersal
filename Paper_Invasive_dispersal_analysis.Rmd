@@ -3,6 +3,8 @@ title: "Dispersal Analysis for Paper"
 author: "Kyle Hilliam"
 date: "2024-09-24"
 output: html_document
+editor_options: 
+  chunk_output_type: console
 ---
 
 Code developed using R version 4.3.3 
@@ -38,20 +40,20 @@ knitr::opts_chunk$set(echo = FALSE, message = FALSE,
 rm(list = ls())             # clear memory
 
 # Packages
-library(tidyverse)
-library(ncdf4)
-library(readr)
-library(sf)
-library(rnaturalearth)
-library(raster)
-library(viridis)
-library(gridExtra)
-library(tmap)
-library(terra)
-library(beepr) 
-library(tuneR)
-library(DescTools)
-library(igraph)
+pacman::p_load(tidyverse)
+pacman::p_load(ncdf4)
+# library(readr)
+pacman::p_load(sf)
+pacman::p_load(rnaturalearth)
+pacman::p_load(raster)
+pacman::p_load(viridis)
+pacman::p_load(gridExtra)
+pacman::p_load(tmap)
+pacman::p_load(terra)
+pacman::p_load(beepr) 
+pacman::p_load(tuneR)
+pacman::p_load(DescTools)
+pacman::p_load(igraph)
 
 ```
 
@@ -127,7 +129,7 @@ if(species == "Asterias"){
   input_folder <- "sabella_full_500km_2012_2021_V5"
   message("Sabella Data Loaded")
 } else if(species == "Charybdis"){
-  input_folder <- "charybdis_full_500km_2012_2021_V5"
+  input_folder <- "charybdis_full_500km_2012_2021_V8"
   message("Charybdis Data Loaded")
 }
 
@@ -136,6 +138,13 @@ if(species == "Asterias"){
 
 ```{r File Locations, include = FALSE}
 project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+if(Sys.info()["nodename"] == "Control"){
+  
+  project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
+
+  
+}
+
 setwd(project_directory)
 getwd()
 # Get the date
@@ -218,10 +227,19 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 
 # Import Data
 
+```{r Import Geojson}
+poly <- st_read(file.path(wip_gis_directory, "substrate_hard_shallow_V1.geojson"))   # use the full path if needed
+fid  <- poly$FID
+```
+
+
 ```{r Import netcdf4 file}
 # read all files in a directory file.path(inputs) that match the pattern "stats_gridded_age_heat_maps.nc"
 full_path <- file.path(inputs, input_folder)
-pattern <- "stats_gridded_age_heat_maps.nc"
+list.files(full_path)
+# pattern <- "stats_gridded_age_heat_maps.nc"
+pattern <- "stats_polygon_age_000_Connectivity_matrix"
+# pattern <- "stats_gridded_time_2D_001_particle_statistics_0001"
 
 files <- list.files(full_path, 
                     pattern = pattern, 
@@ -246,6 +264,273 @@ print(heatmap_ncdf4.list[[1]])
 
 class(heatmap_ncdf4.list[[1]])
 names(heatmap_ncdf4.list[[1]]$var)
+length(heatmap_ncdf4.list)
+
+
+
+
+nc     <- heatmap_ncdf4.list[[1]]
+groups <- trimws(ncdf4::ncvar_get(nc, "release_group_names"))
+n_rel  <- ncdf4::ncvar_get(nc, "number_released_each_release_group")
+alive  <- as.vector(ncdf4::ncvar_get(nc, "count_all_alive_particles"))
+counts <- ncdf4::ncvar_get(nc, "count")        # 2190 x 200
+
+table(groups)   # does each site name appear ~10 times? which is missing?
+table(n_rel)    # 150 vs 155
+sum(n_rel)      # should be 30930
+
+info <- data.frame(group = seq_along(groups), name = groups,
+                   n_rel = n_rel, alive = alive,
+                   settled = colSums(counts, na.rm = TRUE))
+info[info$settled > 0, ]   # which groups have any data?
+
+# Release times and locations per group, to pin down the year
+rg <- ncdf4::nc_open(file.path(full_path, "release_groups.nc"))
+names(rg$var); names(rg$dim)
+
+
+
+
+library(ncdf4); library(sf)
+
+rg <- nc_open(file.path(full_path, "release_groups.nc"))
+
+# release coordinates (NZTM metres, lon/lat order) for each group
+pts <- t(sapply(0:199, function(i)
+  as.vector(ncvar_get(rg, sprintf("ReleaseGroup_%04d_points", i)))))
+colnames(pts) <- c("x", "y")
+
+# your sites converted to NZTM (EPSG:2193)
+site_name <- c("Bay of Islands","Whangarei","Auckland","Tryphena","Coromandel",
+               "Great Mercury","Tauranga","Gisborne","Taranaki","Napier",
+               "Wellington","Marlborough","Nelson","Picton","Havelock",
+               "Lyttelton","Timaru","Milford","Dunedin","Bluff","Stewart")
+ll <- data.frame(lat = c(-35.27076,-35.82864,-36.83625,-36.26189,-36.77519,
+                         -36.60053,-37.65516,-38.68,-39.0571,-39.47149,
+                         -41.27235,-41.14668,-41.25759,-41.26331,-41.27549,
+                         -43.61146,-44.38661,-44.54204,-45.88077,-46.59581,
+                         -46.97323),
+                 lon = c(174.10454,174.48577,174.78007,175.39121,175.47385,
+                         175.77289,176.17783,178.014,174.04109,176.91264,
+                         174.839,173.85736,173.27195,174.02158,173.7699,
+                         172.71692,171.26325,167.79224,170.52268,168.34934,
+                         168.12928))
+xy <- st_coordinates(st_transform(
+        st_as_sf(ll, coords = c("lon","lat"), crs = 4326), 2193))
+
+# nearest site for each of the 200 groups
+d <- outer(pts[,"x"], xy[,1], "-")^2 + outer(pts[,"y"], xy[,2], "-")^2
+site_idx <- apply(d, 1, which.min)
+
+info <- data.frame(group  = 0:199,
+                   year   = 2012 + (0:199) %/% 20,
+                   site   = site_name[site_idx],
+                   n_rel  = n_rel,
+                   settled = colSums(counts))
+setdiff(site_name, unique(info$site))   # the missing site
+table(info$site)                        # should be 10 each
+
+
+conn <- ncvar_get(nc, "connectivity_matrix")   # 2190 x 200
+
+# e.g. mean connectivity from each site across all years (polygons x sites)
+by_site <- sapply(unique(info$site), function(s)
+  rowMeans(conn[, info$site == s, drop = FALSE], na.rm = TRUE))
+
+
+
+
+
+
+
+
+
+
+
+
+
+rg <- nc_open(file.path(full_path, "release_groups.nc"))
+vn <- sprintf("ReleaseGroup_%04d_points", 0:199)
+
+# year for each group, read from its own start_date attribute
+group_year <- sapply(vn, function(v)
+  as.integer(substr(ncatt_get(rg, v, "start_date")$value, 1, 4)))
+
+# release coordinates for each group (NZTM metres: x, y)
+pts <- t(sapply(vn, function(v) as.vector(ncvar_get(rg, v))))
+
+# your 21 sites in NZTM
+ll <- data.frame(
+  lat = c(-35.27076,-35.82864,-36.83625,-36.26189,-36.77519,-36.60053,-37.65516,
+          -38.68,-39.0571,-39.47149,-41.27235,-41.14668,-41.25759,-41.26331,
+          -41.27549,-43.61146,-44.38661,-44.54204,-45.88077,-46.59581,-46.97323),
+  lon = c(174.10454,174.48577,174.78007,175.39121,175.47385,175.77289,176.17783,
+          178.014,174.04109,176.91264,174.839,173.85736,173.27195,174.02158,
+          173.7699,172.71692,171.26325,167.79224,170.52268,168.34934,168.12928))
+xy <- st_coordinates(st_transform(
+        st_as_sf(ll, coords = c("lon", "lat"), crs = 4326), 2193))
+
+# nearest site for each group
+d          <- sqrt(outer(pts[,1], xy[,1], "-")^2 + outer(pts[,2], xy[,2], "-")^2)
+group_site <- site_name[apply(d, 1, which.min)]
+
+summary(apply(d, 1, min))        # should be ~0; large values mean a bad match
+setdiff(site_name, group_site)   # the site missing from the run
+table(group_site, group_year)    # every cell should be 1
+
+
+sites <- unique(group_site)
+years <- 2012:2021
+
+res <- list()
+for (s in sites) {
+  res[[s]] <- list()
+  for (y in years) {
+    g <- which(group_site == s & group_year == y)
+    if (length(g) != 1) {
+      warning("Site ", s, ", year ", y, ": found ", length(g), " groups")
+      next
+    }
+    m <- cbind(count        = counts[, g],
+               connectivity = conn[, g])
+    rownames(m) <- fid
+    res[[s]][[as.character(y)]] <- m
+  }
+}
+
+# usage
+names(res)                               # release points
+names(res[["Auckland"]])                 # years
+res[["Auckland"]][["2015"]][1:5, ]
+
+
+library(dplyr)
+
+threshold       <- FALSE
+threshold_value <- 0          # applied to connectivity if threshold = TRUE
+
+edge.list <- list()
+
+for (s in names(res)) {
+  for (y in names(res[[s]])) {
+
+    m    <- res[[s]][[y]]
+    keep <- m[, "count"] > 0
+    if (threshold) keep <- keep & m[, "connectivity"] > threshold_value
+    keep[is.na(keep)] <- FALSE
+    if (!any(keep)) next
+
+    edge.list[[paste(s, y)]] <- data.frame(
+      from  = s,
+      year  = as.integer(y),
+      to    = as.integer(rownames(m)[keep]),     # polygon FID
+      count = m[keep, "count"],
+      value = m[keep, "connectivity"]
+    )
+  }
+  print(paste0("Release point: ", s))
+}
+
+edgelist.df <- bind_rows(edge.list) %>%
+  mutate(from_id = match(from, names(res)))      # numeric release point id
+
+
+
+n_years <- length(unique(edgelist.df$year))
+
+edgelist_pooled.df <- edgelist.df %>%
+  group_by(from, from_id, to) %>%
+  summarise(count      = sum(count),
+            # n_years    = n(),                       # years with any connection
+            value_mean = sum(value) / n_years, # mean over ALL years (zeros included)
+            .groups = "drop") %>%
+  dplyr::select(from, to, from_id, count, value_mean) %>%
+  mutate(to = paste())
+# 
+# edgelist_net.df <- edgelist_pooled.df %>%
+#   transmute(from   = as.character(from),
+#             to     = as.character(to),
+#             weight = value_mean,
+#             count, n_years)
+
+
+poly_point.sf <- poly %>%
+  st_transform(2193) %>%
+  st_centroid() 
+  # select(FID)
+
+xy <- st_coordinates(poly_point.sf)
+
+habitat_nodes.df <- data.frame(
+  nID       = as.character(poly_point.sf$FID),   # matches edgelist$to
+  node_name = paste0("poly_", poly_point.sf$FID),
+  x         = xy[, 1],
+  y         = xy[, 2],
+  type      = "habitat"
+)
+
+# --- release nodes: one per site, using the release coordinates (already NZTM) ---
+release_points.df <- data.frame(
+  nID = group_site, x = pts[, 1], y = pts[, 2]
+) %>%
+  distinct(nID, .keep_all = TRUE) %>%            # nID = site name, matches edgelist$from
+  mutate(node_name = nID, type = "release") %>%
+  dplyr::select(nID, node_name, x, y, type)
+
+combined_nodes.df <- rbind(release_points.df, habitat_nodes.df)
+
+combined_nodes.df2 <- combined_nodes.df %>%
+                          filter(nID %in% unique(c(edgelist.df$from, edgelist.df$to))) %>%
+                          arrange(nID) %>%
+                          rename(lon = x, lat = y)
+head(combined_nodes.df2)
+nrow(combined_nodes.df2)
+
+
+real_disp.net <- igraph::graph_from_data_frame(d = edgelist_pooled.df, vertices = combined_nodes.df2, directed = TRUE)
+
+# Check network
+summary(real_disp.net)
+is_directed(real_disp.net)
+is_weighted(real_disp.net)
+# assign weight
+E(real_disp.net)$weight <- edgelist_pooled.df$value_mean
+is_weighted(real_disp.net)
+
+# calculate in strength for each node
+V(real_disp.net)$in_strength <- igraph::strength(real_disp.net, mode = "in")
+
+V(real_disp.net)$nID <- combined_nodes.df2$nID
+summary(real_disp.net)
+
+
+library(ggplot2); library(dplyr); library(igraph); library(sf)
+
+# nodes and edges back out of the graph
+nodes.df <- igraph::as_data_frame(real_disp.net, what = "vertices")
+nodes.df <- nodes.df %>% dplyr::rename(x = lon, y = lat)
+
+edges.df <- igraph::as_data_frame(real_disp.net, what = "edges") %>%
+  left_join(dplyr::select(nodes.df, name, x_from = x, y_from = y), by = c("from" = "name")) %>%
+  left_join(dplyr::select(nodes.df, name, x_to   = x, y_to   = y), by = c("to"   = "name")) %>%
+  arrange(weight)                      # strongest edges drawn last, on top
+
+ggplot() +
+  geom_sf(data = st_transform(poly, 2193), fill = "grey85", colour = NA) +
+  geom_segment(data = edges.df,
+               aes(x = x_from, y = y_from, xend = x_to, yend = y_to,
+                   colour = weight, linewidth = weight),
+               alpha = 0.6) +
+  geom_point(data = filter(nodes.df, type == "habitat"),
+             aes(x = x, y = y), size = 0.3, colour = "grey30") +
+  geom_point(data = filter(nodes.df, type == "release"),
+             aes(x = x, y = y), shape = 21, fill = "red", colour = "black", size = 3) +
+  scale_colour_viridis_c(trans = "log10", name = "Mean\nconnectivity") +
+  scale_linewidth(range = c(0.1, 1.2), trans = "log10") +
+  guides(linewidth = "none") +
+  coord_sf(crs = 2193) +
+  theme_minimal() +
+  labs(x = NULL, y = NULL)
 
 ```
 
@@ -441,7 +726,7 @@ if(save_outputs){
 ```
 
 ```{r Extract lat/Lon data}
-heatmap.ncdf4 <- heatmap_ncdf4.list[[1]]
+
 # Extract the lat/lon
 subset <- 3
 
@@ -518,7 +803,6 @@ for(release in 1:length(lat.list)){
   
  
 ```
-
 
 ```{r Extract count data}
 # Create empty list to catch output
@@ -1590,6 +1874,20 @@ if(save_outputs == TRUE){
 
 # Plot
 
+## Habitat map
+
+```{r}
+tmap_mode(mode = "view")
+
+tm_shape(habitat.sr) +
+            tm_raster(col = "Layer_1", title = "Hard Substrate", palette = "viridis",
+                        # breaks = seq(0, max_values[[release_point]], length.out = 10),
+                      legend.show = TRUE) +
+            tm_shape(release.sf) +
+              tm_dots(col = "red", shape = 1, size = 0.75, border.lwd = 2)  
+
+```
+
 ## Connectivity Heatmaps
 ```{r Plot raster connectivity}
 # split release.sf into list of each point
@@ -1660,16 +1958,16 @@ for (release_point in seq_along(raster_connectivity.list)) {
 # 
 # # Loop through the list and find the max value for each raster
 # for (release_point in seq_along(connectivity.list)) {
-#   
-#   # max_con_values_inner.list <- list()
-#   # for (week in 1:dim(count)[4]) {
-#   #   
-#   # max_con_values_inner.list[[week]] <- max(connectivity.list[[release_point]][[week]])
-#   # }
-#   # max_con_values_inner.df <- do.call(rbind, max_con_values_inner.list)
-#   # max_con_values[[release_point]] <- max(max_con_values_inner.df)
-#   
-#   
+# 
+#   max_con_values_inner.list <- list()
+#   for (week in 1:dim(count)[4]) {
+# 
+#   max_con_values_inner.list[[week]] <- max(connectivity.list[[release_point]][[week]])
+#   }
+#   max_con_values_inner.df <- do.call(rbind, max_con_values_inner.list)
+#   max_con_values[[release_point]] <- max(max_con_values_inner.df)
+# 
+# 
 #   max_con_values_inner.df<- max(connectivity.list[[release_point]])
 #   max_con_values[[release_point]] <- max(max_con_values_inner.df)
 # 
@@ -1694,19 +1992,19 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 # 
 # # run nested for loop to plot connectivity for each release point and time step then multiplot
 # for (release_point in seq_along(connectivity.list)) {
-#   # 
+#   #
 #   # connectivity_plots.list <- vector("list", length = timeStep)
-#   # 
+#   #
 #   #   # Iterate over time steps
 #   # for (week in 1:dim(count)[4]) {
-#   #   
+#   #
 #   #   connectivity_values   <- as.data.frame(connectivity.list[[release_point]][[week]])
 #   #   connectivity_values2  <- reshape2::melt(connectivity_values)
-#   #   
+#   #
 #   #   connectivity_inner.list[[week]] <- connectivity_values2
 #   #   # Plot
 #   #   connectivity_plots.list[[week]] <- ggplot(connectivity_values2, aes(value)) +
-#   #                 geom_histogram(color = "black", fill = "steelblue", 
+#   #                 geom_histogram(color = "black", fill = "steelblue",
 #   #                                alpha = 0.7,
 #   #                                boundary = 0) +
 #   #                 labs(title = paste0(release_points[release_point], ", Week ", week),
@@ -1715,24 +2013,24 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 #   #                 # xlim(0, max_con_values[[release_point]]) +
 #   #                 theme_classic() +
 #   #                 scale_y_log10()
-#   #   
+#   #
 #   # }
-#   # 
+#   #
 #   # connectivity_outer.list[[release_point]] <- do.call(rbind, connectivity_inner.list)
-#   # 
+#   #
 #   # # create multiplot from extent_plot.list
 #   # connectivity_multiplot[[release_point]] <- grid.arrange(grobs = connectivity_plots.list,
 #   #                                                           ncol = 2)
 #   # connectivity_multiplot[[release_point]]
-#   
-#   
+# 
+# 
 #     connectivity_values   <- as.data.frame(connectivity.list[[release_point]])
 #     connectivity_values2  <- reshape2::melt(connectivity_values)
 #     connectivity_outer.list [[release_point]] <- connectivity_values2
-#     
+# 
 #     # Plot
 #     connectivity_multiplot[[release_point]] <- ggplot(connectivity_values2, aes(value)) +
-#                   geom_histogram(color = "black", fill = "steelblue", 
+#                   geom_histogram(color = "black", fill = "steelblue",
 #                                  alpha = 0.7,
 #                                  boundary = 0) +
 #                   labs(title = paste0(release_points[release_point],
@@ -1741,7 +2039,7 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 #                   # xlim(0, max_con_values[[release_point]]) +
 #                   theme_classic() +
 #                   scale_y_log10()
-#   
+# 
 #   # Save multiplot
 #   if(save_outputs){
 #     ggsave(file.path(processed_output_directory, species, "/",
@@ -1750,7 +2048,7 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 #          width = 12, height = 12, dpi = 300)
 #      print(paste("Saved ", species, " combined plot as", release_points[release_point], "_multiPlot_connectivity_", version, ".png"))
 #   }
-#   
+# 
 # 
 # }
 # 
@@ -1761,7 +2059,7 @@ Need to convert this plot to go across all sites for 4 weeks?? Relativise as per
 #                                                      prop = value / overall)
 # 
 # overall_connectivity.plot <-  ggplot(connectivity_outer.df, aes(prop)) +
-#                                         geom_histogram(color = "black", fill = "steelblue", 
+#                                         geom_histogram(color = "black", fill = "steelblue",
 #                                                        alpha = 0.7,
 #                                                        boundary = 0) +
 #                                         labs(title = paste0(target_species, " Modelled Larval Dispersal"),
@@ -2697,6 +2995,7 @@ combined_raster.plot
 #            append = FALSE)
 # }
 ```
+
 
 
 # Dispersal Shadow? 
