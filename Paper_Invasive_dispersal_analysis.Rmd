@@ -444,8 +444,8 @@ edgelist_pooled.df <- edgelist.df %>%
             # n_years    = n(),                       # years with any connection
             value_mean = sum(value) / n_years, # mean over ALL years (zeros included)
             .groups = "drop") %>%
-  dplyr::select(from, to, from_id, count, value_mean) %>%
-  mutate(to = paste())
+  dplyr::select(from, to, from_id, count, value_mean) # %>%
+  # mutate(to = paste())
 # 
 # edgelist_net.df <- edgelist_pooled.df %>%
 #   transmute(from   = as.character(from),
@@ -505,30 +505,43 @@ summary(real_disp.net)
 
 
 library(ggplot2); library(dplyr); library(igraph); library(sf)
+library(rnaturalearth)
+library(rnaturalearthdata)
+
+# install.packages(c("rnaturalearth", "rnaturalearthhires"))  # hires is needed for scale = "large"
+nz.sf <- ne_countries(country = "New Zealand", scale = "medium", returnclass = "sf") %>%
+  st_transform(2193)
 
 # nodes and edges back out of the graph
 nodes.df <- igraph::as_data_frame(real_disp.net, what = "vertices")
 nodes.df <- nodes.df %>% dplyr::rename(x = lon, y = lat)
+
 
 edges.df <- igraph::as_data_frame(real_disp.net, what = "edges") %>%
   left_join(dplyr::select(nodes.df, name, x_from = x, y_from = y), by = c("from" = "name")) %>%
   left_join(dplyr::select(nodes.df, name, x_to   = x, y_to   = y), by = c("to"   = "name")) %>%
   arrange(weight)                      # strongest edges drawn last, on top
 
+# limit the map to the area your nodes cover
+pad <- 100000   # metres
+xl  <- range(nodes.df$x) + c(-pad, pad)
+yl  <- range(nodes.df$y) + c(-pad, pad)
+
 ggplot() +
-  geom_sf(data = st_transform(poly, 2193), fill = "grey85", colour = NA) +
+  geom_sf(data = nz.sf, fill = "grey95", colour = "grey60", linewidth = 0.2) +
+  geom_sf(data = st_transform(poly, 2193), fill = "grey75", colour = NA) +
   geom_segment(data = edges.df,
                aes(x = x_from, y = y_from, xend = x_to, yend = y_to,
                    colour = weight, linewidth = weight),
                alpha = 0.6) +
-  geom_point(data = filter(nodes.df, type == "habitat"),
+  geom_point(data = dplyr::filter(nodes.df, type == "habitat"),
              aes(x = x, y = y), size = 0.3, colour = "grey30") +
-  geom_point(data = filter(nodes.df, type == "release"),
+  geom_point(data = dplyr::filter(nodes.df, type == "release"),
              aes(x = x, y = y), shape = 21, fill = "red", colour = "black", size = 3) +
   scale_colour_viridis_c(trans = "log10", name = "Mean\nconnectivity") +
   scale_linewidth(range = c(0.1, 1.2), trans = "log10") +
   guides(linewidth = "none") +
-  coord_sf(crs = 2193) +
+  coord_sf(crs = 2193, xlim = xl, ylim = yl, expand = FALSE) +
   theme_minimal() +
   labs(x = NULL, y = NULL)
 
