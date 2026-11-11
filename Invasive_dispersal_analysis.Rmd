@@ -3,6 +3,8 @@ title: "Dispersal Analysis"
 author: "Kyle Hilliam"
 date: "2023-12-10"
 output: html_document
+editor_options: 
+  chunk_output_type: console
 ---
 
 Code developed using R version 4.3.2 
@@ -116,6 +118,14 @@ if(species == "Asterias"){
 
 ```{r File Locations, include = FALSE}
 project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+
+if(Sys.info()["nodename"] == "KYLE_LS"){
+  
+  project_directory <- "S:/RDS28221-BiosecurityToolbox (eSolutions Admin)/individualProjects/invasiveLarvalDispersalKyle/Data"
+
+  
+}
+
 setwd(project_directory)
 getwd()
 # Get the date
@@ -215,7 +225,6 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 # Import Data
 
 ```{r Import netcdf4 file}
-
 # read all files in a directory file.path(inputs) that match the pattern "stats_gridded_age_heat_maps.nc"
 full_path <- file.path(inputs, input_folder)
 pattern <- "stats_gridded_age_heat_maps.nc"
@@ -528,12 +537,12 @@ test <- result.list[[1]][[1]]
 
 
 ```{r Plot heatmap}
-# image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"),
-#       main = paste0(release_points[subset]),
-#       xlab = "Longitude",
-#       ylab = "Latitude")
-# plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
-# plot(st_geometry(release.sf[,,subset]),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"),
+      main = paste0(release_points[subset]),
+      xlab = "Longitude",
+      ylab = "Latitude")
+plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+plot(st_geometry(release.sf[,,subset]),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
 
 ```
 
