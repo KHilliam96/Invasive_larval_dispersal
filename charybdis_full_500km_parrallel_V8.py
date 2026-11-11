@@ -59,12 +59,12 @@ x0 = [[-35.27076, 174.10454],   # Bay of Islands - 1039
 x0 = WGS84_to_NZTM(np.flip(np.asarray(x0), axis = 1))
 
 # Settlement habitat (hard substrate under 30m)
-with open(r'/home/benk/kyle_Dir/substrate_hard_shallow_V1.geojson') as f:
+with open(r'/home/benk/kyle_Dir/sub_hard_1000m_15_polygons.geojson') as f:
             hard_substrate = geojson.load(f)
 polygon_list= list()
 for feature in hard_substrate['features']:
         polygon_coords = feature['geometry']['coordinates'][0][0]
-        new_poly = dict(points= polygon_coords, user_polygonID=feature['attributes']['FID'])
+        new_poly = dict(points= polygon_coords, user_polygonID=feature['attributes']['gridcode'])
         polygon_list.append(new_poly)
 settlement_polygons = polygon_list
 

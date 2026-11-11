@@ -54,6 +54,7 @@ pacman::p_load(beepr)
 pacman::p_load(tuneR)
 pacman::p_load(DescTools)
 pacman::p_load(igraph)
+pacman::p_load(jsonlite)
 
 ```
 
@@ -138,9 +139,17 @@ if(species == "Asterias"){
 
 ```{r File Locations, include = FALSE}
 project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+
 if(Sys.info()["nodename"] == "Control"){
   
   project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
+
+  
+}
+
+if(Sys.info()["nodename"] == "KYLE_LS"){
+  
+  project_directory <- "S:/RDS28221-BiosecurityToolbox (eSolutions Admin)/individualProjects/invasiveLarvalDispersalKyle/Data"
 
   
 }
@@ -228,18 +237,24 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 # Import Data
 
 ```{r Import Geojson}
-poly <- st_read(file.path(wip_gis_directory, "substrate_hard_shallow_V1.geojson"))   # use the full path if needed
-fid  <- poly$FID
+# poly <- st_read(file.path(wip_gis_directory, "substrate_hard_shallow_V1.geojson"))   # use the full path if needed
+# poly.sf <- st_read(file.path(wip_gis_directory, "sub_hard_1000m_15_polygons.shp"))   # use the full path if needed
+poly.sf <- st_read(file.path(wip_gis_directory, "sub_hard_1000m_15_polygons.geojson"))   # use the full path if needed
+
+
+fid  <- poly.sf$FID
+
+
 ```
 
-
-```{r Import netcdf4 file}
+```{r Import netcdf4 file for connectivity matrix}
 # read all files in a directory file.path(inputs) that match the pattern "stats_gridded_age_heat_maps.nc"
 full_path <- file.path(inputs, input_folder)
 list.files(full_path)
 # pattern <- "stats_gridded_age_heat_maps.nc"
 pattern <- "stats_polygon_age_000_Connectivity_matrix"
-# pattern <- "stats_gridded_time_2D_001_particle_statistics_0001"
+# pattern <- "grid000.nc"
+# pattern <- "stats_gridded_age_001_particle_statistics_0001"
 
 files <- list.files(full_path, 
                     pattern = pattern, 
@@ -267,7 +282,311 @@ names(heatmap_ncdf4.list[[1]]$var)
 length(heatmap_ncdf4.list)
 
 
+names(heatmap_ncdf4.list[[1]]$var)
+# heatmap_ncdf4.list[[1]]$var$release_group_names
+# heatmap_ncdf4.list[[1]]$var$connectivity_matrix
 
+```
+
+```{r}
+f  <- file.path(full_path, "stats_polygon_age_000_Connectivity_matrix.nc")
+nc <- nc_open(f)
+
+print(nc)                 # full dump: dimensions, variables, attributes
+names(nc$dim)             # dimension names and lengths
+names(nc$var)             # variable names
+
+# dims and sizes of each variable
+sapply(nc$var, function(v) paste(sapply(v$dim, `[[`, "name"), 
+                                 sapply(v$dim, `[[`, "len"), sep = "=", collapse = " x "))
+
+pacman::p_load(tidync)
+tidync(f)                       # lists grids and variables
+tidync(f) %>% activate("count") %>% hyper_dims()
+```
+
+```{r Pull out connectivity and count matrices}
+conn  <- ncvar_get(nc, "connectivity_matrix")   # 844 x 210
+count <- ncvar_get(nc, "count")
+alive <- ncvar_get(nc, "count_all_alive_particles")
+n_release <- ncvar_get(nc, "number_released_each_release_group")
+
+# confirm conn is count / alive per release group
+all.equal(conn, sweep(count, 2, alive, "/"))
+
+```
+
+```{r Examine release groups}
+rg <- nc_open(file.path(full_path, "release_groups.nc"))
+
+names(rg$var)         # look for release points / start times per group
+
+p <- fromJSON(file.path(full_path, "params_as_executed.json"), simplifyVector = FALSE)
+
+str(p$release_groups, max.level = 2)
+str(p$class_class_roles$particle_statistics, max.level = 2)
+```
+
+```{r Put together metadata df}
+meta.df <- tibble(rg_index = 1:210,
+                site_id  = (rg_index - 1) %% 21 + 1,        # 1..21
+                year     = 2012 + (rg_index - 1) %/% 21,    # ASSUMES year-major order
+                released = n_release)
+
+site_names <- c("Bay of Islands","Whangarei","Auckland","Tryphena GBI","Coromandel",
+  "Great Mercury","Tauranga","Gisborne","Taranaki","Napier","Wellington",
+  "Marlborough Sounds","Nelson","Picton","Havelock","Lyttelton","Timaru",
+  "Milford Sound","Dunedin","Bluff","Stewart Island")
+meta.df$site <- site_names[meta.df$site_id]
+
+# total settlement-like signal per group, by year and site
+meta.df$total <- colSums(conn)
+meta.df %>% group_by(year) %>% summarise(mean_total = mean(total))
+meta.df %>% group_by(site) %>% summarise(mean_total = mean(total))
+```
+
+```{r Create Connectivity matrices}
+# source (21 sites) x sink (844 polygons), averaged over years
+site_by_poly <- sapply(1:21, function(s) rowMeans(conn[, meta.df$site_id == s]))
+# site_by_poly <- sapply(1:21, function(s) rowMeans(count[, meta.df$site_id == s]))
+
+dimnames(site_by_poly) <- list(polygon = 1:844, site = site_names)
+
+# polygons receiving the most from any site
+sort(rowSums(site_by_poly), decreasing = TRUE)[1:20]
+```
+
+```{r Check release group orders}
+rg <- nc_open(file.path(full_path, "release_groups.nc"))
+
+pts <- t(sapply(0:209, function(i) {
+  v <- ncvar_get(rg, sprintf("ReleaseGroup_%04d_points", i))
+  as.numeric(v)[1:2]          # first two values = x, y
+}))
+dim(pts); head(pts)
+
+# your x0 sites (lat, lon) -> NZTM (EPSG:2193)
+x0 <- rbind(c(-35.27076,174.10454), c(-35.82864,174.48577), c(-36.83625,174.78007),
+            c(-36.26189,175.39121), c(-36.77519,175.47385), c(-36.60053,175.77289),
+            c(-37.65516,176.17783), c(-38.68000,178.01400), c(-39.05710,174.04109),
+            c(-39.47149,176.91264), c(-41.27235,174.83900), c(-41.14668,173.85736),
+            c(-41.25759,173.27195), c(-41.26331,174.02158), c(-41.27549,173.76990),
+            c(-43.61146,172.71692), c(-44.38661,171.26325), c(-44.54204,167.79224),
+            c(-45.88077,170.52268), c(-46.59581,168.34934), c(-46.97323,168.12928))
+
+sites_nztm <- st_as_sf(data.frame(lon = x0[,2], lat = x0[,1]),
+                       coords = c("lon","lat"), crs = 4326) %>%
+  st_transform(2193) %>% st_coordinates()
+
+# nearest site for each group (distance in metres)
+d <- as.matrix(dist(rbind(sites_nztm, pts)))[22:231, 1:21]
+site_id <- apply(d, 1, which.min)
+min_dist <- apply(d, 1, min)
+
+summary(min_dist)                              # should be ~0
+all(site_id == (0:209 %% 21) + 1)              # TRUE confirms the site order
+```
+
+```{r  }
+p <- fromJSON(file.path(full_path, "params_as_executed.json"), simplifyVector = FALSE)
+names(p)
+str(p, max.level = 2)
+
+# find anything named release_groups at any depth
+find_key <- function(x, key, path = "p") {
+  if (!is.list(x)) return(invisible())
+  for (n in names(x)) {
+    if (n == key) cat(path, "$", n, "\n", sep = "")
+    find_key(x[[n]], key, paste0(path, "$", n))
+  }
+}
+find_key(p, "release_groups")
+
+rgs <- p$class_class_roles$release_groups   # adjust to the path found above
+length(rgs)                           # expect 210
+starts <- sapply(rgs, function(g) g$start)
+head(starts, 25)
+```
+
+```{r Condense FID polygons to Node Polygons}
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```{r Extract lat/Lon data}
+heatmap.ncdf4 <- heatmap_ncdf4.list[[1]]
+# Extract the lat/lon
+subset <- 3
+
+lat       <- ncdf4::ncvar_get(heatmap_ncdf4.list[[1]], "y")
+lon       <- ncdf4::ncvar_get(heatmap_ncdf4.list[[1]], "x")
+
+dim(lat)
+dim(lon)
+
+lat.df    <- as.data.frame(lat)
+lon.df    <- as.data.frame(lon)
+
+lat.list  <- as.list(lat.df)
+lon.list  <- as.list(lon.df)
+
+# create empty lists to catch output
+lat_mat.list <- vector("list", length(lat.list))
+lon_mat.list <- vector("list", length(lon.list))
+
+for(release in 1:length(lat.list)){
+    
+    # Create sequences of latitude and longitude values
+    # lat_seq <- seq(from = lat.list[[release]][1], 
+    #                to = lat.list[[release]][length(lat.list[[release]])], 
+    #                length.out = length(lat.list[[release]]))
+    lat_seq <- lat.list[[release]]
+    
+    # lon_seq <- seq(from = lon.list[[release]][1], 
+    #                to = lon.list[[release]][length(lon.list[[release]])], 
+    #                length.out = length(lon.list[[release]]))
+    lon_seq <- lon.list[[release]]
+    
+    # Create matrices for latitude and longitude
+    lat_matrix <- outer(lat_seq, rep(1, length(lat.list[[release]])))
+    lon_matrix <- outer(rep(1, length(lon.list[[release]])), lon_seq)
+    
+    
+    # Save matrices to list
+    lat_mat.list[[release]] <- lat_matrix
+    lon_mat.list[[release]] <- lon_matrix
+    
+    
+    # # Plot to check things line up
+    # heatmap.sf2 <- data.frame(lon = as.vector(lon_matrix),
+    #                           lat = as.vector(lat_matrix)) %>%
+    #                       st_as_sf(coords = c("lon", "lat"),
+    #                                crs = 2193)
+    # plot(heatmap.sf2$geometry, col = "purple")
+    # plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+    # plot(st_geometry(release.sf),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+  
+    # print progress
+    print(paste("Release point", release, "done"))
+  
+  }
+  
+  # Bind back into arrays
+  lat.ar <- array(unlist(lat_mat.list), 
+                                   dim = c(dim(lat_mat.list[[1]])[1], dim(lat_mat.list[[1]])[1], 
+                                           5))
+  lon.ar <- array(unlist(lon_mat.list), 
+                                 dim = c(dim(lon_mat.list[[1]])[1], dim(lon_mat.list[[1]])[1], 
+                                         5))
+  
+  
+  lat_subset  <- lat.ar[,,subset]
+  # lat_subset  <- lat
+  length(lat_subset)
+  dim(lat_subset)
+  
+  lon_subset  <- lon.ar[,,subset]
+  dim(lon_subset)
+  # lon_subset  <- lon
+  
+ 
+```
+
+
+```{r Extract count data}
+# Create empty list to catch output
+count.list <- vector("list", length(heatmap_ncdf4.list))
+
+for(year in seq_along(heatmap_ncdf4.list)){
+  
+  # Pull count from ncdf4 object
+  count <- ncdf4::ncvar_get(heatmap_ncdf4.list[[year]], "count")
+  count.list[[year]] <- count
+  
+  # Print progress
+  print(paste("Year", (year + 2011), "done"))
+  
+}
+
+
+# Create empty list to catch output
+result.ar <- array(0, dim = c(501, 501, 5))
+
+
+# Sum the values across all years for each site
+for (site in 1:5) {
+    for (year in 1:10) {
+        result.ar[,,site] <- result.ar[,,site] + count.list[[year]][,,site]
+    }
+}
+
+# Check the additions worked correctly
+sum(result.ar[,,1]) == sum(count.list[[1]][,,1]) + sum(count.list[[2]][,,1]) + sum(count.list[[3]][,,1]) + sum(count.list[[4]][,,1]) + sum(count.list[[5]][,,1]) + sum(count.list[[6]][,,1]) + sum(count.list[[7]][,,1]) + sum(count.list[[8]][,,1]) + sum(count.list[[9]][,,1]) + sum(count.list[[10]][,,1])
+
+sum(result.ar[,,5]) == sum(count.list[[1]][,,5]) + sum(count.list[[2]][,,5]) + sum(count.list[[3]][,,5]) + sum(count.list[[4]][,,5]) + sum(count.list[[5]][,,5]) + sum(count.list[[6]][,,5]) + sum(count.list[[7]][,,5]) + sum(count.list[[8]][,,5]) + sum(count.list[[9]][,,5]) + sum(count.list[[10]][,,5])
+
+```
+
+
+```{r Pull results}
+# Create an empty list to store results
+result.list <- list()
+
+# Extract the names of the release points
+release_points <- portNames
+
+
+for (release_point in release_points) {
+
+  # Create a list for the current release point
+  release_point.list <- list()
+
+  # Extract the data for the current release point
+  data <- result.ar[, , match(release_point, release_points)]
+
+  # Add the list for the current release point to the result list
+  result.list[[release_point]] <- data
+  
+  print(paste("Release Point: ", release_point, " has been processed."))
+}
+
+
+result.list[[1]]
+names(result.list)
+length(result.list)
+test <- result.list[[1]][[1]]
+
+```
+
+
+```{r Plot heatmap}
+image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"),
+      main = paste0(release_points[subset]),
+      xlab = "Longitude",
+      ylab = "Latitude")
+plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+plot(st_geometry(release.sf[,,subset]),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+
+```
+
+
+```{r }
 
 nc     <- heatmap_ncdf4.list[[1]]
 groups <- trimws(ncdf4::ncvar_get(nc, "release_group_names"))
@@ -327,6 +646,7 @@ info <- data.frame(group  = 0:199,
                    site   = site_name[site_idx],
                    n_rel  = n_rel,
                    settled = colSums(counts))
+
 setdiff(site_name, unique(info$site))   # the missing site
 table(info$site)                        # should be 10 each
 
@@ -340,99 +660,6 @@ by_site <- sapply(unique(info$site), function(s)
 
 
 
-
-
-
-
-
-
-
-
-
-rg <- nc_open(file.path(full_path, "release_groups.nc"))
-vn <- sprintf("ReleaseGroup_%04d_points", 0:199)
-
-# year for each group, read from its own start_date attribute
-group_year <- sapply(vn, function(v)
-  as.integer(substr(ncatt_get(rg, v, "start_date")$value, 1, 4)))
-
-# release coordinates for each group (NZTM metres: x, y)
-pts <- t(sapply(vn, function(v) as.vector(ncvar_get(rg, v))))
-
-# your 21 sites in NZTM
-ll <- data.frame(
-  lat = c(-35.27076,-35.82864,-36.83625,-36.26189,-36.77519,-36.60053,-37.65516,
-          -38.68,-39.0571,-39.47149,-41.27235,-41.14668,-41.25759,-41.26331,
-          -41.27549,-43.61146,-44.38661,-44.54204,-45.88077,-46.59581,-46.97323),
-  lon = c(174.10454,174.48577,174.78007,175.39121,175.47385,175.77289,176.17783,
-          178.014,174.04109,176.91264,174.839,173.85736,173.27195,174.02158,
-          173.7699,172.71692,171.26325,167.79224,170.52268,168.34934,168.12928))
-xy <- st_coordinates(st_transform(
-        st_as_sf(ll, coords = c("lon", "lat"), crs = 4326), 2193))
-
-# nearest site for each group
-d          <- sqrt(outer(pts[,1], xy[,1], "-")^2 + outer(pts[,2], xy[,2], "-")^2)
-group_site <- site_name[apply(d, 1, which.min)]
-
-summary(apply(d, 1, min))        # should be ~0; large values mean a bad match
-setdiff(site_name, group_site)   # the site missing from the run
-table(group_site, group_year)    # every cell should be 1
-
-
-sites <- unique(group_site)
-years <- 2012:2021
-
-res <- list()
-for (s in sites) {
-  res[[s]] <- list()
-  for (y in years) {
-    g <- which(group_site == s & group_year == y)
-    if (length(g) != 1) {
-      warning("Site ", s, ", year ", y, ": found ", length(g), " groups")
-      next
-    }
-    m <- cbind(count        = counts[, g],
-               connectivity = conn[, g])
-    rownames(m) <- fid
-    res[[s]][[as.character(y)]] <- m
-  }
-}
-
-# usage
-names(res)                               # release points
-names(res[["Auckland"]])                 # years
-res[["Auckland"]][["2015"]][1:5, ]
-
-
-library(dplyr)
-
-threshold       <- FALSE
-threshold_value <- 0          # applied to connectivity if threshold = TRUE
-
-edge.list <- list()
-
-for (s in names(res)) {
-  for (y in names(res[[s]])) {
-
-    m    <- res[[s]][[y]]
-    keep <- m[, "count"] > 0
-    if (threshold) keep <- keep & m[, "connectivity"] > threshold_value
-    keep[is.na(keep)] <- FALSE
-    if (!any(keep)) next
-
-    edge.list[[paste(s, y)]] <- data.frame(
-      from  = s,
-      year  = as.integer(y),
-      to    = as.integer(rownames(m)[keep]),     # polygon FID
-      count = m[keep, "count"],
-      value = m[keep, "connectivity"]
-    )
-  }
-  print(paste0("Release point: ", s))
-}
-
-edgelist.df <- bind_rows(edge.list) %>%
-  mutate(from_id = match(from, names(res)))      # numeric release point id
 
 
 
