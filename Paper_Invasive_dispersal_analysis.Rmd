@@ -56,6 +56,7 @@ pacman::p_load(DescTools)
 pacman::p_load(igraph)
 pacman::p_load(jsonlite)
 pacman::p_load(leaflet)
+pacman::p_load(gdistance)
 
 
 ```
@@ -333,6 +334,11 @@ str(p$release_groups, max.level = 2)
 str(p$class_class_roles$particle_statistics, max.level = 2)
 ```
 
+```{r Import Land/Water Mask}
+ocean <- terra::rast(file.path(wip_gis_directory, "NIWA_1000m_watermask_geo.IMG")) 
+```
+
+
 # Explore & Manipulate
 
 ```{r Pull Release Group Lat/Lons}
@@ -445,11 +451,6 @@ conn_long_clean.df %>%
 
 ## Calculate Dispersal Distances
 
-
-## Calculate Distance vs Probability
-
-## Create Realised Dispersal network
-
 ```{r Create Habitat Nodes}
 habitat_points.sf2 <- poly.sf
 
@@ -470,8 +471,6 @@ habitat_nodes.df <- habitat_points.sf3 %>%
                                   dplyr::select(nID, node_name, lat, lon) %>%
                                   mutate(nID = (nID + portId))
 
-# check each row corresponds to one habitat patch
-nrow(habitat_nodes.df) == length(unique(habitat_points.sf$pu_id))
 
 release_points.df <- pts.sf %>%
                               dplyr::mutate(lat = unlist(map(pts.sf$geometry,2)),
@@ -491,6 +490,177 @@ combined_nodes.df <- rbind(release_points.df, habitat_nodes.df)
 nid.df <- combined_nodes.df %>%
                 dplyr::select(nID, node_name)
 ```
+
+```{r Calculate Overwater distances between Release Points and Habitat}
+# Import the bathymetry and then create the water mask
+class(ocean)
+
+east <- terra::crop(ocean, ext(160, 180.01, -90, 90))
+
+west <- terra::crop(ocean, ext(-180, -160, -90, 90))
+west <- terra::shift(west, dx = 360)          # -180..-160 becomes 180..200
+
+ocean_rot <- terra::merge(east, west)
+ext(ocean_rot)                          # x should run roughly 160-200
+plot(ocean_rot)                         # check there is no seam
+
+ocean_2193 <- terra::project(ocean_rot, "EPSG:2193", method = "bilinear")   # "near" if categorical
+plot(ocean_2193)
+
+system.time(ocean2 <- subst(ocean_2193, 0, NA))
+# 
+# plot(ocean2)                                               # have a look
+# 
+# # Create Transition layer
+# ocean2_r <- raster::raster(ocean2)   # SpatRaster -> RasterLayer
+# class(ocean2_r)                      # "RasterLayer"
+# 
+# # system.time(transOcean <- transition(ocean2_r, mean, 8))                 # Turn raster into transition layer - takes 367.37  seconds
+# # saveRDS(transOcean, file.path(wip_r_directory, "transOcean_1000m.rds"))              # save out the transition layer so you can load it later
+# transOcean <-  readRDS(file.path(wip_r_directory, "transOcean_1000m.rds"))
+# plot(raster(transOcean))                                  # have a look
+# remove(ocean)
+# gc()
+
+# Correct transition layer
+# system.time(NIWA_trans <- geoCorrection(transOcean, type = "c"))                     # type c for E/W correction only - 54.04 seconds
+# saveRDS(NIWA_trans, file.path(wip_r_directory, "NIWA_trans_1000m.rds"))              # save out the transition layer so you can load it later
+NIWA_trans <- readRDS(file.path(wip_r_directory,"NIWA_trans_1000m.rds"))          # Load transition layer
+
+class(NIWA_trans)                                         # check the class
+plot(raster(NIWA_trans))                                  # have a look
+remove(transOcean)                                        # Clear some space
+
+gc()            
+```
+
+```{r Point setup for OW Calc}
+combined_nodes.sf <- combined_nodes.df %>%
+                      st_as_sf(coords = c("lon", "lat"),
+                                   crs = 2193) 
+
+
+sites.sf2 <- combined_nodes.sf %>%
+                      arrange(nID)
+
+release_sites.sf <- sites.sf2 %>%
+                        filter(!grepl("Habitat", node_name))
+
+habitat_sites.sf <- sites.sf2 %>%
+                        filter(grepl("Habitat", node_name)) 
+
+# tmap to check
+tm_shape(habitat_sites.sf) +
+  tm_dots(fill = "steelblue",
+          size = 0.8,
+          popup.vars = "node_name",     # name shown when you click a point
+          hover = "nID") +
+  tm_labels("nID", size = 0.8, options = opt_tm_labels(just = "left")) +
+  tm_shape(release_sites.sf) +
+  tm_dots(fill = "orange",
+          size = 0.8,
+          popup.vars = "node_name",     # name shown when you click a point
+          hover = "nID") +           # name shown when you hover
+ tm_labels("nID", size = 0.8, options = opt_tm_labels(just = "left"))
+
+# st_write(release_sites.sf,
+#          file.path(wip_gis_directory, "release_sites_shifted.shp"))
+# 
+# st_write(habitat_sites.sf,
+#          file.path(wip_gis_directory, "habitat_sites_shifted.shp"))
+
+release_sites.sf <- st_read(file.path(wip_gis_directory, "release_sites_shifted2.shp")) %>%
+                        arrange(nID)
+habitat_sites.sf <- st_read(file.path(wip_gis_directory, "habitat_sites_shifted2.shp"))%>%
+                        arrange(nID)
+
+(nrow(habitat_sites.sf) + nrow(release_sites.sf)) == nrow(sites.sf2)
+
+# Convert to SP
+release_sites.sp <- as(release_sites.sf, "Spatial")            # Convert sites from sf back to sp for overwater calculation
+habitat_sites.sp  <- as(habitat_sites.sf, "Spatial")            # Convert sites from sf back to sp for overwater calculation
+
+
+# Write out manipulated nodes as shapefile
+# st_write(sites.sf2, "~/sites.shp", append = FALSE, layer_options = "ENCODING=UTF-8")
+
+# Have a look to check all sites in water
+land_check_release <-  raster::extract(ocean2, release_sites.sf)
+unique(land_check_release)
+any(is.na(land_check_release))
+
+land_check_hab <-  raster::extract(ocean2, habitat_sites.sf)
+unique(land_check_hab)
+any(is.na(land_check_hab))
+as.data.frame(land_check_hab)
+
+gc()   
+```
+
+```{r Overwater Calc}
+# Create distance matrix with over water distance 
+system.time(OW.dist <- gdistance::costDistance(NIWA_trans, 
+                                               fromCoords = release_sites.sp,
+                                               toCoords = habitat_sites.sp)) # Run the overwater calc with sites sp object and water mask transition layer - 140.45 seconds
+
+# Dist
+saveRDS(OW.dist, file.path(wip_r_directory, paste0("OW.dist_1000m_mask_", version, ".rds")))
+# OW.dist <- readRDS(file.path(wip_r_directory, "OW.dist_1000m_mask_V2.rds"))
+class(OW.dist)
+
+OW.dist.km <- round((OW.dist/1000), digits=1)              # round to 1dp and convert to km
+
+OW.matrix <- as.matrix(OW.dist.km)                        # convert to matrix 
+isSymmetric(OW.matrix)
+
+rownames(OW.matrix) <- release_sites.sf$nID                     # Assign name from sites sf object above to rows
+colnames(OW.matrix) <- habitat_sites.sf$nID                     # Assign name from sites sf object above to columns
+
+any(is.infinite(OW.matrix))                               # Check if the OW matrix has any infinites
+
+View(OW.matrix)
+
+gc()                                                      # Clear unused memory
+
+# Write it out to csv
+write.csv(OW.matrix,
+          file.path(wip_r_directory,
+                    paste0("Condensed_nodes_1000m_mask_OW.dist_matrix_km_", version, ".csv")),
+          row.names = TRUE,
+          fileEncoding = "UTF-8")
+
+gc()                                                      # clear excess memory use
+
+```
+
+## Calculate Distance vs Probability
+
+```{r Manipulate OW data to long}
+ow.df <- as.data.frame(OW.matrix)
+
+ow_long.df <- ow.df %>%
+                rownames_to_column(var = "from")  %>%
+                pivot_longer(cols = 2:ncol(.),
+                                 names_to = "to",
+                                 values_to = "distance") %>%
+                # mutate(from = paste0("V", from),
+                #        to = paste0("Habitat_", to)) %>%
+                merge(nid.df,
+                      by.x = "from",
+                      by.y = "nID",
+                      all.x = TRUE) %>%
+                rename(from_name = node_name) %>%
+                merge(nid.df,
+                      by.x = "to",
+                      by.y = "nID",
+                      all.x = TRUE) %>%
+                rename(to_name = node_name) 
+```
+
+
+## Create Realised Dispersal network
+
+
 
 
 ```{r Create Edgelist}
