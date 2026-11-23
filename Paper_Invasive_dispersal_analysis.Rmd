@@ -311,6 +311,12 @@ count <- ncvar_get(nc, "count")
 alive <- ncvar_get(nc, "count_all_alive_particles")
 n_release <- ncvar_get(nc, "number_released_each_release_group")
 
+count.df <- as.data.frame(count)
+colSums(count.df)
+
+alive.df <- as.data.frame(alive)
+colSums(alive.df)
+
 # confirm conn is count / alive per release group
 all.equal(conn, sweep(count, 2, alive, "/"))
 
