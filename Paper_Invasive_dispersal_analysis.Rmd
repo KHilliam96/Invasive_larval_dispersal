@@ -338,6 +338,99 @@ str(p$class_class_roles$particle_statistics, max.level = 2)
 ocean <- terra::rast(file.path(wip_gis_directory, "NIWA_1000m_watermask_geo.IMG")) 
 ```
 
+```{r NZ Coastline}
+# read in shapefile
+NZ.sf <- st_read(file.path(inputs,
+                           "regional-council-2020-generalised_clipped_to_coast_NZTM_pop2018.shp"))
+```
+
+```{r Species Occurence Import}
+species_nodes.df <- read.csv(file.path(inputs, 
+                                       "ch3_species_nodes_V2.csv"))
+
+```
+
+```{r Import Nodes}
+nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
+```
+
+```{r import Release points}
+release.sf <-   st_read(file.path(wip_gis_directory, "release_points_V1.shp"))
+
+# Create release sf with updated points
+release.df <- data.frame(rls_pnt = c("Bay of Islands", 
+                                     "Whangarei (Northport)", 
+                                     "Auckland (Waitemata)", 
+                                     "Tryphena Harbour (Great Barrier Island)", 
+                                     "Coromandel",
+                                     "Great Mercury Island", 
+                                     "Tauranga", 
+                                     "Gisborne", 
+                                     "Taranaki", 
+                                     "Napier", 
+                                     "Wellington",  
+                                     "Marlbourough Sounds", 
+                                     "Nelson", 
+                                     "Picton", 
+                                     "Havelock", 
+                                     "Lyttleton", 
+                                     "Timaru", 
+                                     "Milford Sound", 
+                                     "Dunedin (Port Chalmers)", 
+                                     "Bluff", 
+                                     "Stewart Island"),
+                            x = c(174.10454, 174.48577, 174.78007, 175.39121, 175.47385, 175.77289, 176.17783, 178.01400, 174.04109, 176.91264, 174.83900, 173.85736, 173.27195, 174.02158,173.76990, 172.71692, 171.26325, 167.80224, 170.52268, 168.34934, 168.12928 ),
+                            y = c(-35.27076, -35.82864, -36.83625, -36.26189, -36.77519, -36.60053, -37.65516, -38.68000, -39.05710, -39.47149, -41.27235, -41.14668, -41.25759, -41.26331,  -41.27549, -43.61146, -44.38661, -44.56204, -45.88077, -46.59581, -46.97323)) 
+
+release_1984.sf <- st_as_sf(release.df, coords = c("x", "y"), crs = 4326)
+
+release.sf <- release_1984.sf %>%
+                        mutate(name = 1:21) %>%
+                        sf::st_transform(crs = 2193)
+
+plot(release.sf$geometry)
+
+```
+
+[, ], # Bay of Islands - 
+[, ], # Whangarei - 617
+[, ], # Auckland - 28
+[, ], # Tryphena Harbour GBI - 1131
+[, ], # Coromandel - 1720
+[, ], # Great Mercury Island - 1108
+[, ], # Tauranga - 560
+[, ], # Gisborne - 167
+[, ], # Taranaki - 381 
+[, ], # Napier - 373
+[, ], # Wellington - 609
+[, ], # Marlborough Sounds - 1158 = might have to tweak this one 
+[, ], # Nelson - 378
+[, ], # Picton - 423
+[, ], # Havelock - 194
+[, ], # Lyttelton - 316
+[, ], # Timaru - 567
+[, ], # Milford Sound - 1042
+[, ], # Dunedin (Port Chalmers) - 137
+[, ], # Bluff - 54
+[, ]  # Stewart Island - 1711 
+
+
+```{r Import habitat raster}
+# read in raster
+habitat_raster <- raster::raster(file.path(wip_gis_directory, "hard_substrate_12.5clus_2km.img"))
+
+```
+
+```{r IMport overwater distance}
+ow_dist.df <- read.csv(file.path(inputs, "combined_distance_matrix_V2.csv"))
+
+```
+
+```{r Import Habitat Points}
+habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2024-07-19.shp"))
+```
+
+
 
 # Explore & Manipulate
 
@@ -599,13 +692,13 @@ gc()
 
 ```{r Overwater Calc}
 # Create distance matrix with over water distance 
-system.time(OW.dist <- gdistance::costDistance(NIWA_trans, 
-                                               fromCoords = release_sites.sp,
-                                               toCoords = habitat_sites.sp)) # Run the overwater calc with sites sp object and water mask transition layer - 140.45 seconds
+# system.time(OW.dist <- gdistance::costDistance(NIWA_trans, 
+#                                                fromCoords = release_sites.sp,
+#                                                toCoords = habitat_sites.sp)) # Run the overwater calc with sites sp object and water mask transition layer - 140.45 seconds
 
 # Dist
-saveRDS(OW.dist, file.path(wip_r_directory, paste0("OW.dist_1000m_mask_", version, ".rds")))
-# OW.dist <- readRDS(file.path(wip_r_directory, "OW.dist_1000m_mask_V2.rds"))
+# saveRDS(OW.dist, file.path(wip_r_directory, paste0("OW.dist_1000m_mask_", version, ".rds")))
+OW.dist <- readRDS(file.path(wip_r_directory, "OW.dist_1000m_mask_V2.rds"))
 class(OW.dist)
 
 OW.dist.km <- round((OW.dist/1000), digits=1)              # round to 1dp and convert to km
@@ -632,6 +725,44 @@ write.csv(OW.matrix,
 gc()                                                      # clear excess memory use
 
 ```
+
+## Calculate observed dispersal means
+
+```{r}
+species_occ.df <- species_nodes.df %>%
+                                filter(species == target_species,
+                                       # Region %in% c("Northland Region", "Auckland Region", "Waikato Region", "Bay of Plenty Region")
+                                       ) %>%
+                                arrange(date) %>%
+                                filter(detection_year <= (min(detection_year) + 4))
+detection_nID <- 708
+
+to_nodes <- species_occ.df %>%
+                        filter(!nID %in% detection_nID) %>%
+                        pull(nID)
+
+# Filter distance data by from node and to nodes
+distances_long.df <- ow_dist.df %>%
+                                tidyr::pivot_longer(cols = !X,
+                                                     names_to = "to",
+                                                     values_to = "distance") %>%
+                                dplyr::rename(from_nID = X, to_nID = to) %>%
+                                dplyr::mutate(to_nID = gsub("X","", to_nID))
+
+distances.df <- distances_long.df %>%
+                                filter(from_nID %in% detection_nID & to_nID %in% to_nodes)
+
+distances.df
+nrow(distances.df)
+
+emp_mean <- mean(distances.df$distance)
+emp_sd   <- sd(distances.df$distance)
+emp_median <- median(distances.df$distance)
+
+emperical.df <- data.frame(emp_mean = emp_mean, emp_sd = emp_sd, emp_median = emp_median)
+emperical.df
+```
+
 
 ## Calculate Distance vs Probability
 
@@ -673,31 +804,59 @@ count_total_ow.df <- count_total.df %>%
                                   all.x = TRUE) %>%
                           rename(to = nID) %>%
                           filter(total_particles > 0) %>%
-                          merge(ow_long.df, by = c("from", "to", "from_name", "to_name"), all.x = TRUE) %>%
-                          mutate(global_connectivity = total_particles/(sum(site_release_n.df$total_released, na.rm = TRUE)),
-                                 overall = sum(total_particles),
-                                 prop = total_particles / overall)
+                          merge(ow_long.df, by = c("from", "to", "from_name", "to_name"), all.x = TRUE) # %>%
+                          # mutate(global_connectivity = total_particles/(sum(site_release_n.df$total_released, na.rm = TRUE)),
+                          #        overall = sum(total_particles),
+                          #        prop = total_particles / overall)
 
 ```
 
 ```{r}
 custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
-
-overall_connectivity.plot <-  ggplot(count_total_ow.df, aes(prop)) +
-                                        geom_histogram(color = "black", fill = "steelblue",
-                                                       alpha = 0.7,
-                                                       boundary = 0) +
-                                        labs(title = paste0(target_species, " Modelled Larval Dispersal"),
-                                             x = "Connectivity (Probability)",
-                                             y = "Frequency") +
-                                        scale_y_continuous(expand = c(0,0)) +
-                                        theme_classic() +
-                                        scale_y_log10()
-
-overall_connectivity.plot
+# 
+# overall_connectivity.plot <-  ggplot(count_total_ow.df, aes(prop)) +
+#                                         geom_histogram(color = "black", fill = "steelblue",
+#                                                        alpha = 0.7,
+#                                                        boundary = 0) +
+#                                         labs(title = paste0(target_species, " Modelled Larval Dispersal"),
+#                                              x = "Connectivity (Probability)",
+#                                              y = "Frequency") +
+#                                         scale_y_continuous(expand = c(0,0)) +
+#                                         theme_classic() +
+#                                         scale_y_log10()
+# 
+# overall_connectivity.plot
 ```
 
 
+```{r}
+# Distance summaries
+max_dist <- max(count_total_ow.df$distance)
+
+# Split into one row per particle
+# distance_check.df <- distance_particle.df %>%
+#                             slice(rep(1:n(), distance_particle.df$particle)) %>%
+#                             dplyr::select(-particle)
+
+# distance_check.df <- distance_check.df %>%
+#                             group_by(distance) %>%
+#                             summarise(n = n())
+
+# Get mean distance particle travels
+mean_dist <- stats::weighted.mean(count_total_ow.df$distance, count_total_ow.df$total_particles)
+
+# Get median distance particle travels
+# median_dist <- median(distance_check.df$distance)
+median_dist <- matrixStats::weightedMedian(count_total_ow.df$distance,
+                                                 count_total_ow.df$total_particles)
+# get 95% of distance
+quantile_dist <- DescTools::Quantile(count_total_ow.df$distance, weights = count_total_ow.df$total_particles, probs = 0.95)
+
+distance_summary.df <- data.frame(max_dist = max_dist,
+                                    mean_dist = mean_dist,
+                                    median_dist = median_dist,
+                                    quantile_dist = quantile_dist)
+```
 
 
 FIGURE OUT THE BELOW
@@ -710,52 +869,28 @@ FIGURE OUT THE BELOW
 
 ```{r Plot Distance vs Probability}
 # Define the bin width
-bin_width <- 1000
-
-distance_comb.df <- rbind(distance_particle_mask.df, distance_particle.df)
-
-# Create a new variable for bins
-distance_comb.df <- distance_comb.df %>%
-                    mutate(bin = cut(distance, 
-                                       breaks = seq(min(distance), max(distance) + bin_width, by = bin_width),
-                                       labels = FALSE, include.lowest = TRUE))
-  
-  # Calculate the sum of particle values within each bin
-sum_particles <- distance_comb.df %>%
-                      group_by(type, bin) %>%
-                      summarise(sum_particles = sum(particle, na.rm = TRUE)) %>%
-                      # mutate(probability = sum_particles / sum(sum_particles, na.rm = TRUE))
-                      mutate(probability = sum_particles / (sum(count_all_particles, na.rm = TRUE) * years) )
-# summarise probability for type == realised
- sum_particles %>%
-                    group_by(type) %>%
-                    summarise(sum_prob = sum(probability))
+bin_width <- 10
 
 
 
-  # Plot the bar chart 
-# dist_prob.plot <- ggplot(sum_particles, aes(x = bin, y = probability, fill = type)) +
-#                           geom_bar(stat = "identity", 
-#                                    color = "black") +
-#                           labs(title = paste0(target_species, " Discrete Dispersal Kernel"),
-#                                x = "Distance (km)",
-#                                y = "Probability") +
-#                           geom_vline(xintercept = distance_summary.df$quantile_dist, linetype = "dashed", color = "#ff6d86") +
-#                           scale_fill_manual(values = c("#4682b4", "#ffa500")) +
-#   # add text to show 95% quantile
-#   # geom_text(aes(x = distance_summary.df$quantile_dist + 15,
-#   #               y = 0.04,
-#   #               label = paste0(round(distance_summary.df$quantile_dist, 2), "km")),
-#   #           color = "orange") +
-#                           scale_x_continuous(limits = c(0, 250),
-#                                              expand = c(0, 0)) + # Remove padding next to x-axis          
-#                           scale_y_continuous(limits = c(0, 0.05), 
-#                                              expand = c(0, 0)) + # Remove padding next to y-axis 
-#                           theme_classic()
+bin_width <- 10     # km
+
+total_released <- sum(site_release_n.df$total_released, na.rm = TRUE)
+
+# Bin distances (km) from 0 and sum particles within each bin
+sum_particles <- count_total_ow.df %>%
+                    mutate(bin_start = floor(distance / bin_width) * bin_width) %>%
+                    group_by(bin_start) %>%
+                    summarise(total_particles = sum(total_particles, na.rm = TRUE),
+                              .groups = "drop") %>%
+                    mutate(probability = total_particles / total_released,
+                           bin_mid     = bin_start + bin_width / 2)
+
 
 if(species %in% c("Charybdis", "Sabella")){
-  dist_prob.plot <- ggplot(sum_particles, aes(x = bin, y = probability, fill = type)) +
-                                geom_bar(stat = "identity", 
+  dist_prob.plot <- ggplot(sum_particles, aes(x = bin_mid, y = probability)) +
+                                geom_col(width = bin_width,
+                                         fill = "steelblue",
                                          color = "black") +
                                 labs( #title = paste0(target_species, " Discrete Dispersal Kernel"),
                                      x = "Distance (km)",
@@ -765,55 +900,55 @@ if(species %in% c("Charybdis", "Sabella")){
                                            color = "#b77ac9") +
                                 geom_vline(xintercept = distance_summary.df$quantile_dist,
                                            linetype = "dashed",
-                                           color = "#4682b4") +
-                                geom_vline(xintercept = distance_summary_real.df$quantile_dist,
-                                           linetype = "dashed",
                                            color = "#ffa500") +
-                                scale_fill_manual(values = c("#4682b4", "#ffa500")) +
-                                scale_x_continuous(limits = c(0, 250),
+                                # geom_vline(xintercept = distance_summary_real.df$quantile_dist,
+                                #            linetype = "dashed",
+                                #            color = "#ffa500") +
+                                scale_x_continuous( #limits = c(0, 250),
                                                    expand = c(0, 0)) + # Remove padding next to x-axis          
-                                scale_y_continuous(limits = c(0, 0.06), 
-                                                   expand = c(0, 0)) + # Remove padding next to y-axis 
+                                scale_y_continuous( #limits = c(0, 0.06), 
+                                                   expand = expansion(mult = c(0, 0.05))) + # Remove padding next to y-axis 
                                 theme_classic() +
                                 theme(legend.position = "none")  # Remove the legend
                 }else{
-  dist_prob.plot <- ggplot(sum_particles, aes(x = bin, y = probability, fill = type)) +
-                                geom_bar(stat = "identity", 
+  dist_prob.plot <- ggplot(sum_particles, aes(x = bin_mid, y = probability)) +
+                                geom_col(width = bin_width,
+                                         fill = "steelblue",
                                          color = "black") +
                                 labs(# title = paste0(target_species, " Discrete Dispersal Kernel"),
                                      x = "Distance (km)",
                                      y = "Probability") +
                                 geom_vline(xintercept = distance_summary.df$quantile_dist, 
                                            linetype = "dashed", 
-                                           color = "#4682b4") +
-                                geom_vline(xintercept = distance_summary_real.df$quantile_dist, 
-                                           linetype = "dashed", 
                                            color = "#ffa500") +
-                                scale_fill_manual(values = c("#4682b4", "#ffa500")) +
-                                scale_x_continuous(limits = c(0, 250),
+                                scale_x_continuous(# limits = c(0, 250),
                                                    expand = c(0, 0)) + # Remove padding next to x-axis          
-                                scale_y_continuous(limits = c(0, 0.06), 
-                                                   expand = c(0, 0)) + # Remove padding next to y-axis 
+                                scale_y_continuous( #limits = c(0, 0.06), 
+                                                   expand = expansion(mult = c(0, 0.05))) + # Remove padding next to y-axis 
                                 theme_classic()+
                                 theme(legend.position = "none")  # Remove the legend
                 }
 
 dist_prob.plot
 
+
+
+
+
 # Save output
 if(save_outputs == TRUE){
   ggsave(file.path(figure_directory,
-                   paste0(species, "_Distance_Probability_Curve_v7.png")),
+                   paste0(species, "_Distance_Probability_Curve_", version, ".png")),
          plot = dist_prob.plot, 
          width = 10, height = 6)
   message("Distance Probability Plot Saved")
 }
 
 # Save out RDS file
-saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_v7.rds")))
+saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_", version, ".rds")))
 
 # load all RDS files with wip_r_directory in name
-dist_prob_files <- list.files(wip_r_directory, pattern = "Distance_Probability_Curve_v7", full.names = TRUE)
+dist_prob_files <- list.files(wip_r_directory, pattern = paste0("Distance_Probability_Curve_", version), full.names = TRUE)
 
 # Load all RDS files
 dist_prob_plots <- lapply(dist_prob_files, readRDS)
@@ -832,7 +967,7 @@ dist_prob_combined
 # Save combined plot
 if(save_outputs == TRUE){
   ggsave(file.path(figure_directory,
-                   paste0("Distance_Probability_Curve_Combined_V7.png")),
+                   paste0("Distance_Probability_Curve_Combined_", version, ".png")),
          plot = dist_prob_combined,
          width = 10, height = 8)
   message("Combined Discrete Dispersal Kernel Plot Saved")
@@ -1346,98 +1481,6 @@ ggplot() +
   theme_minimal() +
   labs(x = NULL, y = NULL)
 
-```
-
-```{r NZ Coastline}
-# read in shapefile
-NZ.sf <- st_read(file.path(inputs,
-                           "regional-council-2020-generalised_clipped_to_coast_NZTM_pop2018.shp"))
-```
-
-```{r Species Occurence Import}
-species_nodes.df <- read.csv(file.path(inputs, 
-                                       "ch3_species_nodes_V2.csv"))
-
-```
-
-```{r Import Nodes}
-nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
-```
-
-```{r import Release points}
-release.sf <-   st_read(file.path(wip_gis_directory, "release_points_V1.shp"))
-
-# Create release sf with updated points
-release.df <- data.frame(rls_pnt = c("Bay of Islands", 
-                                     "Whangarei (Northport)", 
-                                     "Auckland (Waitemata)", 
-                                     "Tryphena Harbour (Great Barrier Island)", 
-                                     "Coromandel",
-                                     "Great Mercury Island", 
-                                     "Tauranga", 
-                                     "Gisborne", 
-                                     "Taranaki", 
-                                     "Napier", 
-                                     "Wellington",  
-                                     "Marlbourough Sounds", 
-                                     "Nelson", 
-                                     "Picton", 
-                                     "Havelock", 
-                                     "Lyttleton", 
-                                     "Timaru", 
-                                     "Milford Sound", 
-                                     "Dunedin (Port Chalmers)", 
-                                     "Bluff", 
-                                     "Stewart Island"),
-                            x = c(174.10454, 174.48577, 174.78007, 175.39121, 175.47385, 175.77289, 176.17783, 178.01400, 174.04109, 176.91264, 174.83900, 173.85736, 173.27195, 174.02158,173.76990, 172.71692, 171.26325, 167.80224, 170.52268, 168.34934, 168.12928 ),
-                            y = c(-35.27076, -35.82864, -36.83625, -36.26189, -36.77519, -36.60053, -37.65516, -38.68000, -39.05710, -39.47149, -41.27235, -41.14668, -41.25759, -41.26331,  -41.27549, -43.61146, -44.38661, -44.56204, -45.88077, -46.59581, -46.97323)) 
-
-release_1984.sf <- st_as_sf(release.df, coords = c("x", "y"), crs = 4326)
-
-release.sf <- release_1984.sf %>%
-                        mutate(name = 1:21) %>%
-                        sf::st_transform(crs = 2193)
-
-plot(release.sf$geometry)
-
-```
-
-[, ], # Bay of Islands - 
-[, ], # Whangarei - 617
-[, ], # Auckland - 28
-[, ], # Tryphena Harbour GBI - 1131
-[, ], # Coromandel - 1720
-[, ], # Great Mercury Island - 1108
-[, ], # Tauranga - 560
-[, ], # Gisborne - 167
-[, ], # Taranaki - 381 
-[, ], # Napier - 373
-[, ], # Wellington - 609
-[, ], # Marlborough Sounds - 1158 = might have to tweak this one 
-[, ], # Nelson - 378
-[, ], # Picton - 423
-[, ], # Havelock - 194
-[, ], # Lyttelton - 316
-[, ], # Timaru - 567
-[, ], # Milford Sound - 1042
-[, ], # Dunedin (Port Chalmers) - 137
-[, ], # Bluff - 54
-[, ]  # Stewart Island - 1711 
-
-
-```{r Import habitat raster}
-# read in raster
-habitat_raster <- raster::raster(file.path(wip_gis_directory, "hard_substrate_12.5clus_2km.img"))
-
-```
-
-```{r IMport overwater distance}
-ow_dist.df <- read.csv(file.path(inputs, "combined_distance_matrix_V2.csv"))
-
-```
-
-```{r Import Habitat Points}
-habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2024-07-19.shp"))
 ```
 
 
