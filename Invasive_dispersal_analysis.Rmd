@@ -291,7 +291,6 @@ ow_dist.df <- read.csv(file.path(inputs, "combined_distance_matrix_V2.csv"))
 habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2024-07-19.shp"))
 ```
 
-
 # Dispersal Node information
 
 ```{r Import Nodes}

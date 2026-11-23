@@ -55,6 +55,8 @@ pacman::p_load(tuneR)
 pacman::p_load(DescTools)
 pacman::p_load(igraph)
 pacman::p_load(jsonlite)
+pacman::p_load(leaflet)
+
 
 ```
 
@@ -244,6 +246,7 @@ poly.sf <- st_read(file.path(wip_gis_directory, "sub_hard_1000m_15_polygons.geoj
 
 fid  <- poly.sf$FID
 
+gridcode  <- poly.sf$gridcode
 
 ```
 
@@ -314,11 +317,8 @@ n_release <- ncvar_get(nc, "number_released_each_release_group")
 count.df <- as.data.frame(count)
 colSums(count.df)
 
-alive.df <- as.data.frame(alive)
-colSums(alive.df)
-
-# confirm conn is count / alive per release group
-all.equal(conn, sweep(count, 2, alive, "/"))
+conn.df <- as.data.frame(conn)
+colSums(conn.df)
 
 ```
 
@@ -333,94 +333,309 @@ str(p$release_groups, max.level = 2)
 str(p$class_class_roles$particle_statistics, max.level = 2)
 ```
 
-```{r Put together metadata df}
-meta.df <- tibble(rg_index = 1:210,
-                site_id  = (rg_index - 1) %% 21 + 1,        # 1..21
-                year     = 2012 + (rg_index - 1) %/% 21,    # ASSUMES year-major order
-                released = n_release)
+# Explore & Manipulate
 
-site_names <- c("Bay of Islands","Whangarei","Auckland","Tryphena GBI","Coromandel",
-  "Great Mercury","Tauranga","Gisborne","Taranaki","Napier","Wellington",
-  "Marlborough Sounds","Nelson","Picton","Havelock","Lyttelton","Timaru",
-  "Milford Sound","Dunedin","Bluff","Stewart Island")
-meta.df$site <- site_names[meta.df$site_id]
-
-# total settlement-like signal per group, by year and site
-meta.df$total <- colSums(conn)
-meta.df %>% group_by(year) %>% summarise(mean_total = mean(total))
-meta.df %>% group_by(site) %>% summarise(mean_total = mean(total))
-```
-
-```{r Create Connectivity matrices}
-# source (21 sites) x sink (844 polygons), averaged over years
-site_by_poly <- sapply(1:21, function(s) rowMeans(conn[, meta.df$site_id == s]))
-# site_by_poly <- sapply(1:21, function(s) rowMeans(count[, meta.df$site_id == s]))
-
-dimnames(site_by_poly) <- list(polygon = 1:844, site = site_names)
-
-# polygons receiving the most from any site
-sort(rowSums(site_by_poly), decreasing = TRUE)[1:20]
-```
-
-```{r Check release group orders}
-rg <- nc_open(file.path(full_path, "release_groups.nc"))
-
+```{r Pull Release Group Lat/Lons}
 pts <- t(sapply(0:209, function(i) {
   v <- ncvar_get(rg, sprintf("ReleaseGroup_%04d_points", i))
   as.numeric(v)[1:2]          # first two values = x, y
 }))
 dim(pts); head(pts)
 
-# your x0 sites (lat, lon) -> NZTM (EPSG:2193)
-x0 <- rbind(c(-35.27076,174.10454), c(-35.82864,174.48577), c(-36.83625,174.78007),
-            c(-36.26189,175.39121), c(-36.77519,175.47385), c(-36.60053,175.77289),
-            c(-37.65516,176.17783), c(-38.68000,178.01400), c(-39.05710,174.04109),
-            c(-39.47149,176.91264), c(-41.27235,174.83900), c(-41.14668,173.85736),
-            c(-41.25759,173.27195), c(-41.26331,174.02158), c(-41.27549,173.76990),
-            c(-43.61146,172.71692), c(-44.38661,171.26325), c(-44.54204,167.79224),
-            c(-45.88077,170.52268), c(-46.59581,168.34934), c(-46.97323,168.12928))
+pts.sf <- as.data.frame(pts) %>%
+              distinct() %>%
+            sf::st_as_sf(coords = c("V1","V2"), remove = FALSE,
+                         crs = 2193) %>%
+        mutate(name = portNames)
 
-sites_nztm <- st_as_sf(data.frame(lon = x0[,2], lat = x0[,1]),
-                       coords = c("lon","lat"), crs = 4326) %>%
-  st_transform(2193) %>% st_coordinates()
+head(pts.sf)
 
-# nearest site for each group (distance in metres)
-d <- as.matrix(dist(rbind(sites_nztm, pts)))[22:231, 1:21]
-site_id <- apply(d, 1, which.min)
-min_dist <- apply(d, 1, min)
+# Check the points via map
+tmap_mode("view")
 
-summary(min_dist)                              # should be ~0
-all(site_id == (0:209 %% 21) + 1)              # TRUE confirms the site order
+# tmap 
+tm_shape(pts.sf) +
+  tm_dots(fill = "steelblue",
+          size = 0.8,
+          popup.vars = "name",     # name shown when you click a point
+          hover = "name") +           # name shown when you hover
+  tm_labels("name", size = 0.8, options = opt_tm_labels(just = "left"))  # always-v
+
 ```
 
-```{r  }
-p <- fromJSON(file.path(full_path, "params_as_executed.json"), simplifyVector = FALSE)
-names(p)
-str(p, max.level = 2)
+```{r Create DF with release groups and Name + Year}
+years <- 2012:2021
 
-# find anything named release_groups at any depth
-find_key <- function(x, key, path = "p") {
-  if (!is.list(x)) return(invisible())
-  for (n in names(x)) {
-    if (n == key) cat(path, "$", n, "\n", sep = "")
-    find_key(x[[n]], key, paste0(path, "$", n))
-  }
+release_key.df <- data.frame(release_group = paste0("V", 1:210),
+                              site_name     = rep(portNames, times = 10),   # cycles through all 21 sites
+                              year          = rep(years, each = 21))          # each year covers 21 release groups
+
+
+head(release_key.df, 24)
+```
+
+## Calculate Observed Dispersal
+
+```{r Condense FID polygons to Habitat Polygons}
+head(count.df)
+
+count_long.df <- count.df %>%
+                    rownames_to_column(var = "fid") %>%
+                    pivot_longer(cols = 2:ncol(.),
+                                 names_to = "release_group",
+                                 values_to = "particles") %>%
+                    dplyr::select(release_group, fid, particles) %>%
+                    merge(release_key.df, by = "release_group")
+
+```
+
+```{r Create release number df}
+n_release.df <- as.data.frame(n_release) %>%
+                    mutate(release_group = paste0("V", 1:210)) %>%
+                    merge(release_key.df, by = "release_group")
+
+site_release_n.df <- n_release.df %>%
+                      group_by(site_name) %>%
+                      summarise(total_released = sum(n_release, na.rm = TRUE),
+                                .groups = "drop")
+```
+
+```{r Condense by Habitat Polygons}
+poly.df <- poly.sf %>%
+              st_drop_geometry() %>%
+              rename(fid = FID) %>%
+              dplyr::select(fid, gridcode)
+
+count_long.df2 <- count_long.df %>%
+                      merge(poly.df, by = "fid") %>%
+                      mutate(fid = as.numeric(fid),
+                             gridcode = as.numeric(gridcode)) %>%
+                      dplyr::select(release_group, year, site_name, gridcode, fid, particles, everything()) %>%
+                      arrange(release_group, fid)
+
+# Sum by gridcode (i.e. habitat polygons)
+count_year.df <- count_long.df2 %>%
+                      group_by(year, site_name, gridcode) %>%
+                      summarise(sum_particles = sum(particles, na.rm = TRUE),
+                                fids = paste(fid, collapse = ", "),
+                                .groups = "drop")
+```
+
+```{r Create connectivity Matrix}
+count_total.df <- count_year.df %>%
+                     group_by(site_name, gridcode) %>%
+                      summarise(total_particles = sum(sum_particles, na.rm = TRUE),
+                                .groups = "drop") 
+
+conn_long.df <- count_total.df %>%
+                        merge(site_release_n.df, by = "site_name", all = TRUE) %>%
+                        mutate(connectivity = total_particles/total_released)
+
+conn_long_clean.df <- conn_long.df %>%
+                        filter(connectivity > 0) %>%
+                        dplyr::select(site_name, gridcode, connectivity)
+
+# Check nothing is above 1
+conn_long_clean.df %>%
+  group_by(site_name) %>%
+  summarise(total_connectivity = sum(connectivity)) %>%
+  arrange(desc(total_connectivity))
+```
+
+
+## Calculate Dispersal Distances
+
+
+## Calculate Distance vs Probability
+
+## Create Realised Dispersal network
+
+```{r Create Habitat Nodes}
+habitat_points.sf2 <- poly.sf
+
+habitat_points.sf3 <- habitat_points.sf2 %>%
+                          group_by(gridcode) %>%
+                          summarise(geometry = st_union(geometry), .groups = "drop") %>%
+                          st_centroid() %>%
+                          mutate(lon = st_coordinates(geometry)[, 1],
+                                 lat = st_coordinates(geometry)[, 2]) %>%
+                          rename(pu_id = gridcode)
+
+habitat_nodes.df <- habitat_points.sf3 %>%
+                                  dplyr::select(pu_id, lat, lon) %>%
+                                  sf::st_drop_geometry() %>%
+                                  distinct() %>%
+                                  mutate(node_name = paste0("Habitat_", pu_id))%>%
+                                  rename(nID = pu_id) %>%
+                                  dplyr::select(nID, node_name, lat, lon) %>%
+                                  mutate(nID = (nID + portId))
+
+# check each row corresponds to one habitat patch
+nrow(habitat_nodes.df) == length(unique(habitat_points.sf$pu_id))
+
+release_points.df <- pts.sf %>%
+                              dplyr::mutate(lat = unlist(map(pts.sf$geometry,2)),
+                                            lon = unlist(map(pts.sf$geometry,1))) %>%
+                              # slice(1:portId) %>%
+                              mutate(node_name = name,
+                                     nID = 1:21) %>%
+                              # rename(nID = name) %>%
+                              dplyr::select(nID, node_name, lat, lon) %>%
+                              st_drop_geometry()
+
+
+
+# COmbine into node list
+combined_nodes.df <- rbind(release_points.df, habitat_nodes.df)
+
+nid.df <- combined_nodes.df %>%
+                dplyr::select(nID, node_name)
+```
+
+
+```{r Create Edgelist}
+edgelist.df <- conn_long_clean.df %>%
+                    mutate(gridcode = paste0("Habitat_", gridcode)) %>%
+                    rename(from_name = site_name,
+                           to_name = gridcode) %>%
+                    merge(nid.df, 
+                          by.y = "node_name",
+                          by.x = "from_name",
+                          all.x = TRUE) %>%
+                    rename(from = nID) %>%
+                    merge(nid.df, 
+                          by.y = "node_name",
+                          by.x = "to_name",
+                          all.x = TRUE) %>%
+                    rename(to = nID) %>%
+                    dplyr::select(from, to, from_name, to_name, connectivity)
+
+```
+
+```{r Create Patches reached dataframe}
+# patches_reached.df <- edgelist.df %>%
+#                                   group_by(from) %>%
+#                                   summarise(patches_reached = n_distinct(to)) %>%
+#                                   rename(release_point = from) %>%
+#                                   mutate(species = target_species)
+# 
+# # Save out RDS file
+# saveRDS(patches_reached.df, file.path(wip_r_directory, paste0(species, "_patches_reached_", version, ".rds")))
+# 
+# # load all RDS files with wip_r_directory in name
+# patch_files <- list.files(wip_r_directory, pattern = paste0("_patches_reached_", version), full.names = TRUE)
+# 
+# # Load all RDS files
+# patch_data <- lapply(patch_files, readRDS)
+# 
+# # Combine all RDS files
+# comb_patches_reached.df <- do.call(rbind, patch_data)
+# 
+# # plot with bar chart with each release_point on the x axis and patches_reached on y axis, with bars dodged for each species
+# custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
+# 
+# patch.plot <- ggplot(comb_patches_reached.df, aes(x = release_point, y = patches_reached, fill = species)) +
+#   geom_bar(stat = "identity", position = position_dodge()) +
+#     scale_fill_manual(values = custom_colors) +
+#   scale_y_continuous(expand = c(0, 0)) +  # This ensures bars start directly on the x-axis
+#   labs( #title = "Patches Reached by Release Point and Species",
+#        x = "Release Point",
+#        y = "Habitat Patches Reached",
+#        fill = "Species") +
+#   theme_classic() +
+#   theme(legend.text = element_text(face = "italic"))
+# 
+# patch.plot
+# 
+# if(save_outputs == TRUE){
+#   ggsave(file.path(figure_directory,
+#                    paste0("Habitat_patches_reached_per_release_", verison, ".png")),
+#          plot = patch.plot,
+#          width = 8, height = 6)
+#   message("Combined Habitat Patches Reached Plot Saved")
+# 
+# }
+```
+
+```{r Filter out any nodes not in edgelist}
+combined_nodes.df2 <- combined_nodes.df %>%
+                          filter(nID %in% unique(c(edgelist.df$from, edgelist.df$to))) %>%
+                          arrange(nID) %>%
+                          rename(x = lon, y = lat)
+head(combined_nodes.df2)
+nrow(combined_nodes.df2)
+```
+
+```{r Create Network}
+real_disp.net <- igraph::graph_from_data_frame(d = edgelist.df, 
+                                               vertices = combined_nodes.df2, 
+                                               directed = TRUE)
+
+# Check network
+summary(real_disp.net)
+is_directed(real_disp.net)
+is_weighted(real_disp.net)
+# assign weight
+E(real_disp.net)$weight <- edgelist.df$connectivity
+is_weighted(real_disp.net)
+
+# calculate in strength for each node
+V(real_disp.net)$in_strength <- igraph::strength(real_disp.net, mode = "in")
+
+V(real_disp.net)$nID <- combined_nodes.df2$nID
+summary(real_disp.net)
+
+```
+
+```{r Plot Network with Leaflet}
+# Plot network
+nodes.sf <- MSEaC::igraph2sf_node(real_disp.net, proj4 = "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs", dateline = TRUE)
+
+edgelist.sf <- MSEaC::igraph2sf_edge(real_disp.net, proj4 = "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs", dateline = TRUE)
+
+# Alter edgelist
+edgelist.sf2 <- edgelist.sf %>%
+  filter(connectivity > 0) %>%
+  mutate(w = scales::rescale(connectivity, to = c(0.5, 6))) %>%
+  arrange(connectivity)   # weakest first so strong edges sit on top
+
+# Create Palette
+pal <- colorNumeric("viridis", domain = edgelist.sf$connectivity)
+
+# Plot with leaflet
+leaflet() %>%
+  addProviderTiles(providers$CartoDB.Positron) %>%
+  addPolylines(data      = edgelist.sf2,
+                color     = ~pal(connectivity),
+                weight    = ~w,
+                opacity   = 0.8,
+                label     = ~paste0(from_name, " → ", to_name, ": ", connectivity),
+                highlightOptions = highlightOptions(weight = 8, bringToFront = TRUE, opacity = 1)) %>%
+  addCircleMarkers(data        = nodes.sf,
+                    radius      = 3,
+                    color       = "black",
+                    fillOpacity = 0.8,
+                    stroke      = FALSE,
+                    label       = ~node_name) %>%
+  addLegend(pal      = pal,
+            values   = edgelist.sf2$connectivity,
+            title    = "Connectivity",
+            position = "bottomright")
+
+```
+
+```{r Write out network as shapefiles}
+if(save_outputs == TRUE){
+  MSEaC::igraph2shp(real_disp.net, 
+                    shpOut = file.path(processed_output_directory, 
+                                       species, 
+                                       paste0(species, "_realised_dispersal_network_", version)), 
+                    CRSVal = "EPSG:2193")
 }
-find_key(p, "release_groups")
-
-rgs <- p$class_class_roles$release_groups   # adjust to the path found above
-length(rgs)                           # expect 210
-starts <- sapply(rgs, function(g) g$start)
-head(starts, 25)
-```
-
-```{r Condense FID polygons to Node Polygons}
 
 ```
 
-
-
-
+# Plot
 
 
 
@@ -873,46 +1088,7 @@ habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2
 ```
 
 
-# Dispersal Node information
 
-```{r Import Nodes}
-# condesned_nodes.df <- read.csv(file.path(inputs, "Nodes_condensed_V5.csv"))
-
-condesned_nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
-condesned_nodes.df <- condesned_nodes.sf %>%
-                            st_drop_geometry(unlist = FALSE)
-
-```
-
-Release Points: Lat/Lon picked from google maps
-1.	Bay of Islands: -35.27076, 174.10454
-2.	Whangarei (Northport: -35.82864, 174,48577 
-3.	Auckland (Waitemata): -36.83474, 174.77395
-4.	Great Barrier Island (Tryphena Harbour): -36.31774, 175.48463 
-5.	Tauranga: -37.65516, 176.17783
-6.	Gisborne: -38.68000, 178.01400
-7.	Taranaki: -39.05710, 174.04109
-8.	Napier: -39.48162, 176.89370
-9.	Wellington: -41.28421, 174.79028
-10.	Picton: -41.26331, 174.02158
-1.	Nelson: -41.25757, 173.27074
-12.	Lyttleton: -43.61146, 172.71692
-13.	Timaru: -44.38661, 171.26325
-14.	Dunedin (Port Chalmers): -45.81108, 170.62899
-15.	Bluff:  -46.59581, 168.34934
-
-
-```{r Pull lat/lon}
-condensed_nodes.df2 <- condesned_nodes.df %>%
-                                        dplyr::filter(Country == "NZ")
-
-# Target IDs
-release_nID <- c(1039, 334, 28, 560, 898, 378, 316, 373, 381, 609, 567, 432, 167, 54, 573)
-
-release_ll.df <- condensed_nodes.df2 %>%
-                                    filter(nID %in% release_nID)
-release_ll.df 
-```
 
 
 
@@ -2120,63 +2296,49 @@ if(save_outputs == TRUE){
 
 # Plot
 
-## Habitat map
-
-```{r}
-tmap_mode(mode = "view")
-
-tm_shape(habitat.sr) +
-            tm_raster(col = "Layer_1", title = "Hard Substrate", palette = "viridis",
-                        # breaks = seq(0, max_values[[release_point]], length.out = 10),
-                      legend.show = TRUE) +
-            tm_shape(release.sf) +
-              tm_dots(col = "red", shape = 1, size = 0.75, border.lwd = 2)  
-
-```
-
 ## Connectivity Heatmaps
 ```{r Plot raster connectivity}
-# split release.sf into list of each point
-release.list <- split(release.sf, release.sf$name)
-
-# Create empty list
-raster_plot.list <- list()
-combined_heatmap.plot <- list()
-# release_point <- 9
-# Iterate over release points
-for (release_point in seq_along(raster_connectivity.list)) {
-
-    # Create empty lists
-    release_point.sf <- release.list[[release_point]]
-    
-    # Convert all of the cells with 0 value into NAs
-    raster_connectivity <- reclassify(raster_connectivity.list[[release_point]], cbind(0, NA))
-    
-    # Plot
-    combined_heatmap.plot[[release_point]] <-  tm_shape(raster_connectivity) +
-            tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis",
-                        breaks = seq(0, max_values[[release_point]], length.out = 10),
-                      legend.show = TRUE) +
-            tm_layout(main.title = paste0(release_points[release_point]),
-                      legend.position = c("left", "bottom")) +
-            tm_shape(NZ.sf) +
-              tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
-              tm_borders(lwd = 0.5, col = "gray20") +
-            tm_shape(release_point.sf) +
-              tm_dots(col = "red", shape = 1, size = 0.75, border.lwd = 2)  # Add release point as red dot
-      
-      # Print progress
-      print(paste(release_point, "Constructed ", species, release_points[release_point], "map"))
-      
-      
-      if(save_outputs){
-        tmap_save(combined_heatmap.plot[[release_point]],
-                filename = file.path(processed_output_directory, species, "/",
-                                     paste0(release_points[release_point], "_heatMap_", version, ".png")),
-                width = 12, height = 12, units = "in", dpi = 300)
-            print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_", version, ".png"))
-                  }
-}
+# # split release.sf into list of each point
+# release.list <- split(release.sf, release.sf$name)
+# 
+# # Create empty list
+# raster_plot.list <- list()
+# combined_heatmap.plot <- list()
+# # release_point <- 9
+# # Iterate over release points
+# for (release_point in seq_along(raster_connectivity.list)) {
+# 
+#     # Create empty lists
+#     release_point.sf <- release.list[[release_point]]
+#     
+#     # Convert all of the cells with 0 value into NAs
+#     raster_connectivity <- reclassify(raster_connectivity.list[[release_point]], cbind(0, NA))
+#     
+#     # Plot
+#     combined_heatmap.plot[[release_point]] <-  tm_shape(raster_connectivity) +
+#             tm_raster(col = "layer", title = "Raster Connectivity", palette = "viridis",
+#                         breaks = seq(0, max_values[[release_point]], length.out = 10),
+#                       legend.show = TRUE) +
+#             tm_layout(main.title = paste0(release_points[release_point]),
+#                       legend.position = c("left", "bottom")) +
+#             tm_shape(NZ.sf) +
+#               tm_fill(col = "lightgrey") +  # Fill NZ.sf with gray90
+#               tm_borders(lwd = 0.5, col = "gray20") +
+#             tm_shape(release_point.sf) +
+#               tm_dots(col = "red", shape = 1, size = 0.75, border.lwd = 2)  # Add release point as red dot
+#       
+#       # Print progress
+#       print(paste(release_point, "Constructed ", species, release_points[release_point], "map"))
+#       
+#       
+#       if(save_outputs){
+#         tmap_save(combined_heatmap.plot[[release_point]],
+#                 filename = file.path(processed_output_directory, species, "/",
+#                                      paste0(release_points[release_point], "_heatMap_", version, ".png")),
+#                 width = 12, height = 12, units = "in", dpi = 300)
+#             print(paste("Saved ", species, " combined plot as", release_points[release_point], "_heatMap_", version, ".png"))
+#                   }
+# }
 
 
 # Save the plot as a PNG file
@@ -2194,8 +2356,6 @@ for (release_point in seq_along(raster_connectivity.list)) {
 
 
 ```
-
-
 
 ## Connectivity Histograms
 ```{r Get the max value in the connectivity list for plotting}
@@ -3242,20 +3402,6 @@ combined_raster.plot
 # }
 ```
 
-
-
-# Dispersal Shadow? 
-
-```{r Dispersal shadow spatial structure}
-# stats.list2 <- list()
-# 
-# for (release_point in seq_along(raster_connectivity.list)){
-#   
-# }
-# 
-# dispersal_raster <- raster_connectivity.list[[3]][[4]]
-
-```
 
 
 # Outputs
