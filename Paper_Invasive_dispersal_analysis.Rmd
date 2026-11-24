@@ -858,6 +858,143 @@ distance_summary.df <- data.frame(max_dist = max_dist,
                                     quantile_dist = quantile_dist)
 ```
 
+## Create Realised Dispersal network
+
+```{r Create Edgelist}
+edgelist.df <- conn_long_clean.df %>%
+                    mutate(gridcode = paste0("Habitat_", gridcode)) %>%
+                    rename(from_name = site_name,
+                           to_name = gridcode) %>%
+                    merge(nid.df, 
+                          by.y = "node_name",
+                          by.x = "from_name",
+                          all.x = TRUE) %>%
+                    rename(from = nID) %>%
+                    merge(nid.df, 
+                          by.y = "node_name",
+                          by.x = "to_name",
+                          all.x = TRUE) %>%
+                    rename(to = nID) %>%
+                    dplyr::select(from, to, from_name, to_name, connectivity)
+
+```
+
+```{r Create Patches reached dataframe}
+patches_reached.df <- edgelist.df %>%
+                                  group_by(from) %>%
+                                  summarise(patches_reached = n_distinct(to)) %>%
+                                  rename(release_point = from) %>%
+                                  mutate(species = target_species) %>%
+                                  merge(nid.df, by.x = "release_point", by.y = "nID", all.x = TRUE) %>%
+                                  dplyr::select(node_name, release_point, patches_reached, species) %>%
+                                  rename(nID = release_point,
+                                         release_point = node_name)
+
+release_settled.df <- conn_long.df %>%
+                        group_by(site_name) %>%
+                        summarise(total_particles = sum(total_particles, na.rm = TRUE),
+                                  prop_settled = total_particles/unique(total_released),
+                                  .groups = "drop") %>%
+                        rename(release_point = site_name)
+
+patches_reached.df2 <- patches_reached.df %>%
+                          merge(release_settled.df,
+                                by = "release_point", all = TRUE)
+
+# Save out RDS file
+saveRDS(patches_reached.df2, file.path(wip_r_directory, paste0(species, "_patches_reached_", version, ".rds")))
+
+# load all RDS files with wip_r_directory in name
+patch_files <- list.files(wip_r_directory, pattern = paste0("_patches_reached_", version), full.names = TRUE)
+
+# Load all RDS files
+patch_data <- lapply(patch_files, readRDS)
+
+# Combine all RDS files
+comb_patches_reached.df <- do.call(rbind, patch_data) %>%
+                            arrange(nID)
+
+```
+
+```{r Filter out any nodes not in edgelist}
+combined_nodes.df2 <- combined_nodes.df %>%
+                          filter(nID %in% unique(c(edgelist.df$from, edgelist.df$to))) %>%
+                          arrange(nID) %>%
+                          rename(x = lon, y = lat)
+head(combined_nodes.df2)
+nrow(combined_nodes.df2)
+```
+
+```{r Create Network}
+real_disp.net <- igraph::graph_from_data_frame(d = edgelist.df, 
+                                               vertices = combined_nodes.df2, 
+                                               directed = TRUE)
+
+# Check network
+summary(real_disp.net)
+is_directed(real_disp.net)
+is_weighted(real_disp.net)
+# assign weight
+E(real_disp.net)$weight <- edgelist.df$connectivity
+is_weighted(real_disp.net)
+
+# calculate in strength for each node
+V(real_disp.net)$in_strength <- igraph::strength(real_disp.net, mode = "in")
+
+V(real_disp.net)$nID <- combined_nodes.df2$nID
+summary(real_disp.net)
+
+```
+
+```{r Plot Network with Leaflet}
+# Plot network
+nodes.sf <- MSEaC::igraph2sf_node(real_disp.net, proj4 = "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs", dateline = TRUE)
+
+edgelist.sf <- MSEaC::igraph2sf_edge(real_disp.net, proj4 = "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs", dateline = TRUE)
+
+# Alter edgelist
+edgelist.sf2 <- edgelist.sf %>%
+  filter(connectivity > 0) %>%
+  mutate(w = scales::rescale(connectivity, to = c(0.5, 6))) %>%
+  arrange(connectivity)   # weakest first so strong edges sit on top
+
+# Create Palette
+pal <- colorNumeric("viridis", domain = edgelist.sf$connectivity)
+
+# Plot with leaflet
+leaflet() %>%
+  addProviderTiles(providers$OpenStreetMap.Mapnik) %>%
+  addPolylines(data      = edgelist.sf2,
+                color     = ~pal(connectivity),
+                weight    = ~w,
+                opacity   = 0.8,
+                label     = ~paste0(from_name, " → ", to_name, ": ", connectivity),
+                highlightOptions = highlightOptions(weight = 8, bringToFront = TRUE, opacity = 1)) %>%
+  addCircleMarkers(data        = nodes.sf,
+                    radius      = 3,
+                    color       = "black",
+                    fillOpacity = 0.8,
+                    stroke      = FALSE,
+                    label       = ~node_name) %>%
+  addLegend(pal      = pal,
+            values   = edgelist.sf2$connectivity,
+            title    = "Connectivity",
+            position = "bottomright")
+
+```
+
+```{r Write out network as shapefiles}
+if(save_outputs == TRUE){
+  MSEaC::igraph2shp(real_disp.net, 
+                    shpOut = file.path(processed_output_directory, 
+                                       species, 
+                                       paste0(species, "_realised_dispersal_network_", version)), 
+                    CRSVal = "EPSG:2193")
+}
+
+```
+
+# Plot
 
 ```{r Plot Distance vs Probability}
 # Define the bin width
@@ -919,10 +1056,6 @@ if(species %in% c("Charybdis", "Sabella")){
 
 dist_prob.plot
 
-
-
-
-
 # Save output
 if(save_outputs == TRUE){
   ggsave(file.path(figure_directory,
@@ -964,64 +1097,12 @@ saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Pr
 
 ```
 
-## Create Realised Dispersal network
-
-```{r Create Edgelist}
-edgelist.df <- conn_long_clean.df %>%
-                    mutate(gridcode = paste0("Habitat_", gridcode)) %>%
-                    rename(from_name = site_name,
-                           to_name = gridcode) %>%
-                    merge(nid.df, 
-                          by.y = "node_name",
-                          by.x = "from_name",
-                          all.x = TRUE) %>%
-                    rename(from = nID) %>%
-                    merge(nid.df, 
-                          by.y = "node_name",
-                          by.x = "to_name",
-                          all.x = TRUE) %>%
-                    rename(to = nID) %>%
-                    dplyr::select(from, to, from_name, to_name, connectivity)
-
-```
-
-```{r Create Patches reached dataframe}
-patches_reached.df <- edgelist.df %>%
-                                  group_by(from) %>%
-                                  summarise(patches_reached = n_distinct(to)) %>%
-                                  rename(release_point = from) %>%
-                                  mutate(species = target_species) %>%
-                                  merge(nid.df, by.x = "release_point", by.y = "nID", all.x = TRUE) %>%
-                                  dplyr::select(node_name, release_point, patches_reached, species) %>%
-                                  rename(nID = release_point,
-                                         release_point = node_name)
-
-release_settled.df <- conn_long.df %>%
-                        group_by(site_name) %>%
-                        summarise(total_particles = sum(total_particles, na.rm = TRUE),
-                                  prop_settled = total_particles/unique(total_released),
-                                  .groups = "drop") %>%
-                        rename(release_point = site_name)
-
-patches_reached.df2 <- patches_reached.df %>%
-                          merge(release_settled.df,
-                                by = "release_point", all = TRUE)
-
-# Save out RDS file
-saveRDS(patches_reached.df2, file.path(wip_r_directory, paste0(species, "_patches_reached_", version, ".rds")))
-
-# load all RDS files with wip_r_directory in name
-patch_files <- list.files(wip_r_directory, pattern = paste0("_patches_reached_", version), full.names = TRUE)
-
-# Load all RDS files
-patch_data <- lapply(patch_files, readRDS)
-
-# Combine all RDS files
-comb_patches_reached.df <- do.call(rbind, patch_data) %>%
-                            arrange(nID)
+```{r Patches Reached Plot}
 
 # plot with bar chart with each release_point on the x axis and patches_reached on y axis, with bars dodged for each species
-custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
+custom_colors <- c("Asterias amurensis" = "#bc5090", 
+                   "Charybdis japonica" = "#f59f00", 
+                   "Sabella spallanzanii" = "#f9615f") 
 
 coeff <- max(comb_patches_reached.df$patches_reached) /
          max(comb_patches_reached.df$prop_settled)
@@ -1069,90 +1150,6 @@ if(save_outputs == TRUE){
 
 }
 ```
-
-```{r Filter out any nodes not in edgelist}
-combined_nodes.df2 <- combined_nodes.df %>%
-                          filter(nID %in% unique(c(edgelist.df$from, edgelist.df$to))) %>%
-                          arrange(nID) %>%
-                          rename(x = lon, y = lat)
-head(combined_nodes.df2)
-nrow(combined_nodes.df2)
-```
-
-```{r Create Network}
-real_disp.net <- igraph::graph_from_data_frame(d = edgelist.df, 
-                                               vertices = combined_nodes.df2, 
-                                               directed = TRUE)
-
-# Check network
-summary(real_disp.net)
-is_directed(real_disp.net)
-is_weighted(real_disp.net)
-# assign weight
-E(real_disp.net)$weight <- edgelist.df$connectivity
-is_weighted(real_disp.net)
-
-# calculate in strength for each node
-V(real_disp.net)$in_strength <- igraph::strength(real_disp.net, mode = "in")
-
-V(real_disp.net)$nID <- combined_nodes.df2$nID
-summary(real_disp.net)
-
-```
-
-```{r Plot Network with Leaflet}
-# Plot network
-nodes.sf <- MSEaC::igraph2sf_node(real_disp.net, proj4 = "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs", dateline = TRUE)
-
-edgelist.sf <- MSEaC::igraph2sf_edge(real_disp.net, proj4 = "+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs", dateline = TRUE)
-
-# Alter edgelist
-edgelist.sf2 <- edgelist.sf %>%
-  filter(connectivity > 0) %>%
-  mutate(w = scales::rescale(connectivity, to = c(0.5, 6))) %>%
-  arrange(connectivity)   # weakest first so strong edges sit on top
-
-# Create Palette
-pal <- colorNumeric("viridis", domain = edgelist.sf$connectivity)
-
-# Plot with leaflet
-leaflet() %>%
-  addProviderTiles(providers$CartoDB.Positron) %>%
-  addPolylines(data      = edgelist.sf2,
-                color     = ~pal(connectivity),
-                weight    = ~w,
-                opacity   = 0.8,
-                label     = ~paste0(from_name, " → ", to_name, ": ", connectivity),
-                highlightOptions = highlightOptions(weight = 8, bringToFront = TRUE, opacity = 1)) %>%
-  addCircleMarkers(data        = nodes.sf,
-                    radius      = 3,
-                    color       = "black",
-                    fillOpacity = 0.8,
-                    stroke      = FALSE,
-                    label       = ~node_name) %>%
-  addLegend(pal      = pal,
-            values   = edgelist.sf2$connectivity,
-            title    = "Connectivity",
-            position = "bottomright")
-
-```
-
-```{r Write out network as shapefiles}
-if(save_outputs == TRUE){
-  MSEaC::igraph2shp(real_disp.net, 
-                    shpOut = file.path(processed_output_directory, 
-                                       species, 
-                                       paste0(species, "_realised_dispersal_network_", version)), 
-                    CRSVal = "EPSG:2193")
-}
-
-```
-
-# Plot
-
-
-
-
 
 
 
