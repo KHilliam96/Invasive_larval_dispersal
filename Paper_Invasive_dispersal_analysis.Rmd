@@ -1113,7 +1113,6 @@ saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Pr
 ```
 
 ```{r Patches Reached Plot}
-
 # plot with bar chart with each release_point on the x axis and patches_reached on y axis, with bars dodged for each species
 custom_colors <- c("Asterias amurensis" = "#bc5090", 
                    "Charybdis japonica" = "#f59f00", 
@@ -1167,114 +1166,114 @@ if(save_outputs == TRUE){
 ```
 
 ```{r Create bar plot for spatial stats}
-stats_combined.df3 <- stats_combined.df2 %>%
-                                        mutate(release_point = ifelse(release_point == "Bay of Islands", 1, release_point),
-                                               release_point = ifelse(release_point == "Whangarei (Northport)", 2, release_point),
-                                               release_point = ifelse(release_point == "Auckland (Waitemata)", 3, release_point),
-                                               release_point = ifelse(release_point == "Great Barrier Island (Tryphena Harbour)", 4, release_point),
-                                               release_point = ifelse(release_point == "Tauranga", 5, release_point),
-                                               species = target_species) 
-
-saveRDS(stats_combined.df3, file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_", version, ".rds")))
-
+# stats_combined.df3 <- stats_combined.df2 %>%
+#                                         mutate(release_point = ifelse(release_point == "Bay of Islands", 1, release_point),
+#                                                release_point = ifelse(release_point == "Whangarei (Northport)", 2, release_point),
+#                                                release_point = ifelse(release_point == "Auckland (Waitemata)", 3, release_point),
+#                                                release_point = ifelse(release_point == "Great Barrier Island (Tryphena Harbour)", 4, release_point),
+#                                                release_point = ifelse(release_point == "Tauranga", 5, release_point),
+#                                                species = target_species) 
+# 
+# saveRDS(stats_combined.df3, file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_", version, ".rds")))
+# 
+# # 
+# # 
+# # # Plot the combined stats as bar chart
+# # area_combined.plot <- ggplot(stats_combined.df3, aes(x = release_point, y = dispersal_area, fill = type)) +
+# #                           geom_bar(stat = "identity", position = "dodge") +
+# #                           labs(x = "Release Point", y = expression("Dispersal Area (km"^2*")"), fill = "Type") +
+# #                           scale_fill_manual(values = c("realised" = "orange", "potential" = "steelblue"),
+# #                                             labels = c("realised" = "Realised Dispersal", "potential" = "Potential Dispersal")) +
+# #                           # ylim(0, 40000) +
+# #                           scale_y_continuous(expand = c(0, 0),
+# #                                              limits = c(0, 40000)) +
+# #                           theme_classic()
+# # area_combined.plot
+# # 
+# # max_dist_combined.plot <- ggplot(stats_combined.df3, aes(x = release_point, y = max_distance_km, fill = type)) +
+# #                           geom_bar(stat = "identity", position = "dodge") +
+# #                           labs(x = "Release Point", y = "Max Dispersal Distance (km)", fill = "Type") +
+# #                           scale_fill_manual(values = c("realised" = "orange", "potential" = "steelblue"),
+# #                                             labels = c("realised" = "Realised Dispersal", "potential" = "Potential Dispersal")) +
+# #                           scale_y_continuous(expand = c(0, 0),
+# #                                              limits = c(0, 300)) +
+# #                           theme_classic()
+# # max_dist_combined.plot
+# # 
+# # # COmbine both into single plot
+# # # stats_combined.plot <- ggpubr::ggarrange(area_combined.plot, max_dist_combined.plot,  
+# # #                                          # labels = c(target_species, ""),   
+# # #                                          common.legend = TRUE, 
+# # #                                          cols = 1)
+# # # stats_combined.plot
+# # # Save out RDS file
+# # saveRDS(area_combined.plot, file.path(wip_r_directory, paste0(species, "_area_dispersal_", version, ".rds")))
+# # saveRDS(max_dist_combined.plot, file.path(wip_r_directory, paste0(species, "_max_dist_dispersal_", version, ".rds")))
 # 
 # 
-# # Plot the combined stats as bar chart
-# area_combined.plot <- ggplot(stats_combined.df3, aes(x = release_point, y = dispersal_area, fill = type)) +
-#                           geom_bar(stat = "identity", position = "dodge") +
-#                           labs(x = "Release Point", y = expression("Dispersal Area (km"^2*")"), fill = "Type") +
-#                           scale_fill_manual(values = c("realised" = "orange", "potential" = "steelblue"),
-#                                             labels = c("realised" = "Realised Dispersal", "potential" = "Potential Dispersal")) +
-#                           # ylim(0, 40000) +
-#                           scale_y_continuous(expand = c(0, 0),
-#                                              limits = c(0, 40000)) +
-#                           theme_classic()
-# area_combined.plot
 # 
-# max_dist_combined.plot <- ggplot(stats_combined.df3, aes(x = release_point, y = max_distance_km, fill = type)) +
-#                           geom_bar(stat = "identity", position = "dodge") +
-#                           labs(x = "Release Point", y = "Max Dispersal Distance (km)", fill = "Type") +
-#                           scale_fill_manual(values = c("realised" = "orange", "potential" = "steelblue"),
-#                                             labels = c("realised" = "Realised Dispersal", "potential" = "Potential Dispersal")) +
-#                           scale_y_continuous(expand = c(0, 0),
-#                                              limits = c(0, 300)) +
-#                           theme_classic()
-# max_dist_combined.plot
 # 
-# # COmbine both into single plot
-# # stats_combined.plot <- ggpubr::ggarrange(area_combined.plot, max_dist_combined.plot,  
-# #                                          # labels = c(target_species, ""),   
-# #                                          common.legend = TRUE, 
-# #                                          cols = 1)
-# # stats_combined.plot
-# # Save out RDS file
-# saveRDS(area_combined.plot, file.path(wip_r_directory, paste0(species, "_area_dispersal_", version, ".rds")))
-# saveRDS(max_dist_combined.plot, file.path(wip_r_directory, paste0(species, "_max_dist_dispersal_", version, ".rds")))
-
-
-
-
-# load all RDS files with wip_r_directory in name
-disp_spat_files <- list.files(wip_r_directory, pattern = paste0("_spatial_stats_combined_", version), full.names = TRUE)
-
-# Load all RDS files
-disp_spat_data <- lapply(disp_spat_files, readRDS)
-
-# # bind 3 elements together with ggarrange in three rows
-# disp_spat_combined_plot <- ggpubr::ggarrange(disp_spat_plots[[5]], disp_spat_plots[[6]], disp_spat_plots[[3]], disp_spat_plots[[4]], disp_spat_plots[[1]], disp_spat_plots[[2]],
-#                                              labels = c("A", "", "B", "", "C", ""),
-#                                              common.legend = TRUE,
-#                                              ncol = 2,
-#                                              nrow = 3)
-# disp_spat_combined_plot
-
-
-# Combine all RDS files
-comb_disp_spat.df <- do.call(rbind, disp_spat_data)
-
-comb_disp_spat.df2 <- comb_disp_spat.df %>%
-                                mutate(type = ifelse(type == "realised", "Connectivity", "Dispersal Potential")) 
-
-# MAKE Box and whisker plot
-custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
-# create a box and whisker plot for probability in comb_site_prob.df, with each species having its own colour
-comb_disp_area.plot <- ggplot(comb_disp_spat.df2, aes(x = species, y = dispersal_area, fill = species)) +
-  geom_boxplot() +
-  scale_fill_manual(values = custom_colors) +
-  labs(x = "Species",
-       y = bquote(Dispersal ~ Area ~ (km^2))) +
-  facet_wrap(~ type) +
-  theme_classic() +
-  theme(legend.position = "none",
-        axis.text.x = element_text(face = "italic"))
-
-comb_disp_area.plot
-
-comb_max_dist.plot <- ggplot(comb_disp_spat.df2, aes(x = species, y = max_distance_km, fill = species)) +
-  geom_boxplot() +
-  scale_fill_manual(values = custom_colors) +
-  labs(x = "Species",
-       y = "Max Distance (km)") +
-  facet_wrap(~ type) +
-  theme_classic() +
-  theme(legend.position = "none",
-        axis.text.x = element_text(face = "italic"))
-
-comb_max_dist.plot
-
-comb_spat_dist.plot <- ggpubr::ggarrange(comb_disp_area.plot, comb_max_dist.plot,
-                                           labels = c("A", "B"),
-                                           common.legend = FALSE,
-                                           ncol = 1)
-
-comb_spat_dist.plot
-
-# save it out
-if(save_outputs){
-    ggsave(file.path(figure_directory, paste0("dispersal_spatial_stats_", version, ".png")),
-           comb_spat_dist.plot,
-           width = 12, height = 9, dpi = 300)
-}
+# # load all RDS files with wip_r_directory in name
+# disp_spat_files <- list.files(wip_r_directory, pattern = paste0("_spatial_stats_combined_", version), full.names = TRUE)
+# 
+# # Load all RDS files
+# disp_spat_data <- lapply(disp_spat_files, readRDS)
+# 
+# # # bind 3 elements together with ggarrange in three rows
+# # disp_spat_combined_plot <- ggpubr::ggarrange(disp_spat_plots[[5]], disp_spat_plots[[6]], disp_spat_plots[[3]], disp_spat_plots[[4]], disp_spat_plots[[1]], disp_spat_plots[[2]],
+# #                                              labels = c("A", "", "B", "", "C", ""),
+# #                                              common.legend = TRUE,
+# #                                              ncol = 2,
+# #                                              nrow = 3)
+# # disp_spat_combined_plot
+# 
+# 
+# # Combine all RDS files
+# comb_disp_spat.df <- do.call(rbind, disp_spat_data)
+# 
+# comb_disp_spat.df2 <- comb_disp_spat.df %>%
+#                                 mutate(type = ifelse(type == "realised", "Connectivity", "Dispersal Potential")) 
+# 
+# # MAKE Box and whisker plot
+# custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
+# # create a box and whisker plot for probability in comb_site_prob.df, with each species having its own colour
+# comb_disp_area.plot <- ggplot(comb_disp_spat.df2, aes(x = species, y = dispersal_area, fill = species)) +
+#   geom_boxplot() +
+#   scale_fill_manual(values = custom_colors) +
+#   labs(x = "Species",
+#        y = bquote(Dispersal ~ Area ~ (km^2))) +
+#   facet_wrap(~ type) +
+#   theme_classic() +
+#   theme(legend.position = "none",
+#         axis.text.x = element_text(face = "italic"))
+# 
+# comb_disp_area.plot
+# 
+# comb_max_dist.plot <- ggplot(comb_disp_spat.df2, aes(x = species, y = max_distance_km, fill = species)) +
+#   geom_boxplot() +
+#   scale_fill_manual(values = custom_colors) +
+#   labs(x = "Species",
+#        y = "Max Distance (km)") +
+#   facet_wrap(~ type) +
+#   theme_classic() +
+#   theme(legend.position = "none",
+#         axis.text.x = element_text(face = "italic"))
+# 
+# comb_max_dist.plot
+# 
+# comb_spat_dist.plot <- ggpubr::ggarrange(comb_disp_area.plot, comb_max_dist.plot,
+#                                            labels = c("A", "B"),
+#                                            common.legend = FALSE,
+#                                            ncol = 1)
+# 
+# comb_spat_dist.plot
+# 
+# # save it out
+# if(save_outputs){
+#     ggsave(file.path(figure_directory, paste0("dispersal_spatial_stats_", version, ".png")),
+#            comb_spat_dist.plot,
+#            width = 12, height = 9, dpi = 300)
+# }
 
 ```
 
