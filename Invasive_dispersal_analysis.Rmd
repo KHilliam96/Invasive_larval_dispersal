@@ -536,12 +536,12 @@ test <- result.list[[1]][[1]]
 
 
 ```{r Plot heatmap}
-image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"),
-      main = paste0(release_points[subset]),
-      xlab = "Longitude",
-      ylab = "Latitude")
-plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
-plot(st_geometry(release.sf[,,subset]),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
+# image(lon_subset, lat_subset, count_subset, col = hcl.colors(20, palette = "viridis"),
+#       main = paste0(release_points[subset]),
+#       xlab = "Longitude",
+#       ylab = "Latitude")
+# plot(st_geometry(NZ.sf), col = "gray90", add = TRUE)
+# plot(st_geometry(release.sf[,,subset]),  col = "orangered", pch = 16, cex = 1.25, add = TRUE)
 
 ```
 
@@ -1494,9 +1494,9 @@ summary(real_disp.net)
 ```
 
 ```{r Write out network as shapefiles}
-MSEaC::igraph2shp(real_disp.net, 
-                  shpOut = file.path(processed_output_directory, species, paste0(species, "_realised_dispersal_network_v7")), 
-                  CRSVal = "EPSG:2193")
+# MSEaC::igraph2shp(real_disp.net, 
+#                   shpOut = file.path(processed_output_directory, species, paste0(species, "_realised_dispersal_network_v7")), 
+#                   CRSVal = "EPSG:2193")
 ```
 
 ```{r}
@@ -1801,7 +1801,7 @@ if(convex){
       max_distance_km <- max_distance/1000
       
       # Compile stats
-      stats.list[[release_point]] <- cbind(release_points[release_point], dispersal_km, max_distance_km )
+      stats.list[[release_point]] <- cbind(release_points[release_point], dispersal_km, max_distance_km)
       stats.list[[release_point]] <- as.data.frame(stats.list[[release_point]])
       stats.list[[release_point]] <- stats.list[[release_point]] %>%
                                                           rename(release_point = V1) %>%

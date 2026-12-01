@@ -58,7 +58,6 @@ pacman::p_load(jsonlite)
 pacman::p_load(leaflet)
 pacman::p_load(gdistance)
 
-
 ```
 
 
@@ -105,9 +104,12 @@ portNames <- c("Bay of Islands",
 portName <- portNames[portId]
 timeStep <- 4 # number of weeks
 
+# Output Saving
 save_outputs  <- FALSE
-convex        <- TRUE
+save_wip      <- TRUE
 
+# Spatial toggles
+convex          <- TRUE
 threshold       <- TRUE
 threshold_value <- 0.000001 
 
@@ -253,46 +255,48 @@ gridcode  <- poly.sf$gridcode
 
 ```{r Import netcdf4 file for connectivity matrix}
 # read all files in a directory file.path(inputs) that match the pattern "stats_gridded_age_heat_maps.nc"
-full_path <- file.path(inputs, input_folder)
-list.files(full_path)
-# pattern <- "stats_gridded_age_heat_maps.nc"
-pattern <- "stats_polygon_age_000_Connectivity_matrix"
-# pattern <- "grid000.nc"
-# pattern <- "stats_gridded_age_001_particle_statistics_0001"
-
-files <- list.files(full_path, 
-                    pattern = pattern, 
-                    full.names = TRUE)
-
-# Print the matching file paths
-if (length(files) > 0) {
-  cat("Matching files:\n")
-  print(files)
-} else {
-  cat("No files matching the pattern were found.\n")
-}
-
-
-# Import the files as a list
-heatmap_ncdf4.list <- list()
-for (file in files) {
-  heatmap_ncdf4.list[[file]] <- ncdf4::nc_open(file)
-}
-
-print(heatmap_ncdf4.list[[1]])
-
-class(heatmap_ncdf4.list[[1]])
-names(heatmap_ncdf4.list[[1]]$var)
-length(heatmap_ncdf4.list)
-
-
-names(heatmap_ncdf4.list[[1]]$var)
-# heatmap_ncdf4.list[[1]]$var$release_group_names
-# heatmap_ncdf4.list[[1]]$var$connectivity_matrix
+# full_path <- file.path(inputs, input_folder)
+# list.files(full_path)
+# # pattern <- "stats_gridded_age_heat_maps.nc"
+# pattern <- "stats_polygon_age_000_Connectivity_matrix"
+# # pattern <- "grid000.nc"
+# # pattern <- "stats_gridded_age_001_particle_statistics_0001"
+# 
+# files <- list.files(full_path, 
+#                     pattern = pattern, 
+#                     full.names = TRUE)
+# 
+# # Print the matching file paths
+# if (length(files) > 0) {
+#   cat("Matching files:\n")
+#   print(files)
+# } else {
+#   cat("No files matching the pattern were found.\n")
+# }
+# 
+# 
+# # Import the files as a list
+# heatmap_ncdf4.list <- list()
+# for (file in files) {
+#   heatmap_ncdf4.list[[file]] <- ncdf4::nc_open(file)
+# }
+# 
+# print(heatmap_ncdf4.list[[1]])
+# 
+# class(heatmap_ncdf4.list[[1]])
+# names(heatmap_ncdf4.list[[1]]$var)
+# length(heatmap_ncdf4.list)
+# 
+# 
+# names(heatmap_ncdf4.list[[1]]$var)
+# # heatmap_ncdf4.list[[1]]$var$release_group_names
+# # heatmap_ncdf4.list[[1]]$var$connectivity_matrix
 
 ```
 
-```{r}
+```{r Import netcdf4 file for connectivity matrix}
+full_path <- file.path(inputs, input_folder)
+
 f  <- file.path(full_path, "stats_polygon_age_000_Connectivity_matrix.nc")
 nc <- nc_open(f)
 
@@ -309,30 +313,6 @@ tidync(f)                       # lists grids and variables
 tidync(f) %>% activate("count") %>% hyper_dims()
 ```
 
-```{r Pull out connectivity and count matrices}
-conn  <- ncvar_get(nc, "connectivity_matrix")   # 844 x 210
-count <- ncvar_get(nc, "count")
-alive <- ncvar_get(nc, "count_all_alive_particles")
-n_release <- ncvar_get(nc, "number_released_each_release_group")
-
-count.df <- as.data.frame(count)
-colSums(count.df)
-
-conn.df <- as.data.frame(conn)
-colSums(conn.df)
-
-```
-
-```{r Examine release groups}
-rg <- nc_open(file.path(full_path, "release_groups.nc"))
-
-names(rg$var)         # look for release points / start times per group
-
-p <- fromJSON(file.path(full_path, "params_as_executed.json"), simplifyVector = FALSE)
-
-str(p$release_groups, max.level = 2)
-str(p$class_class_roles$particle_statistics, max.level = 2)
-```
 
 ```{r Import Land/Water Mask}
 ocean <- terra::rast(file.path(wip_gis_directory, "NIWA_1000m_watermask_geo.IMG")) 
@@ -355,40 +335,40 @@ nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
 ```
 
 ```{r import Release points}
-release.sf <-   st_read(file.path(wip_gis_directory, "release_points_V1.shp"))
-
-# Create release sf with updated points
-release.df <- data.frame(rls_pnt = c("Bay of Islands", 
-                                     "Whangarei (Northport)", 
-                                     "Auckland (Waitemata)", 
-                                     "Tryphena Harbour (Great Barrier Island)", 
-                                     "Coromandel",
-                                     "Great Mercury Island", 
-                                     "Tauranga", 
-                                     "Gisborne", 
-                                     "Taranaki", 
-                                     "Napier", 
-                                     "Wellington",  
-                                     "Marlbourough Sounds", 
-                                     "Nelson", 
-                                     "Picton", 
-                                     "Havelock", 
-                                     "Lyttleton", 
-                                     "Timaru", 
-                                     "Milford Sound", 
-                                     "Dunedin (Port Chalmers)", 
-                                     "Bluff", 
-                                     "Stewart Island"),
-                            x = c(174.10454, 174.48577, 174.78007, 175.39121, 175.47385, 175.77289, 176.17783, 178.01400, 174.04109, 176.91264, 174.83900, 173.85736, 173.27195, 174.02158,173.76990, 172.71692, 171.26325, 167.80224, 170.52268, 168.34934, 168.12928 ),
-                            y = c(-35.27076, -35.82864, -36.83625, -36.26189, -36.77519, -36.60053, -37.65516, -38.68000, -39.05710, -39.47149, -41.27235, -41.14668, -41.25759, -41.26331,  -41.27549, -43.61146, -44.38661, -44.56204, -45.88077, -46.59581, -46.97323)) 
-
-release_1984.sf <- st_as_sf(release.df, coords = c("x", "y"), crs = 4326)
-
-release.sf <- release_1984.sf %>%
-                        mutate(name = 1:21) %>%
-                        sf::st_transform(crs = 2193)
-
-plot(release.sf$geometry)
+# release.sf <-   st_read(file.path(wip_gis_directory, "release_points_V1.shp"))
+# 
+# # Create release sf with updated points
+# release.df <- data.frame(rls_pnt = c("Bay of Islands", 
+#                                      "Whangarei (Northport)", 
+#                                      "Auckland (Waitemata)", 
+#                                      "Tryphena Harbour (Great Barrier Island)", 
+#                                      "Coromandel",
+#                                      "Great Mercury Island", 
+#                                      "Tauranga", 
+#                                      "Gisborne", 
+#                                      "Taranaki", 
+#                                      "Napier", 
+#                                      "Wellington",  
+#                                      "Marlbourough Sounds", 
+#                                      "Nelson", 
+#                                      "Picton", 
+#                                      "Havelock", 
+#                                      "Lyttleton", 
+#                                      "Timaru", 
+#                                      "Milford Sound", 
+#                                      "Dunedin (Port Chalmers)", 
+#                                      "Bluff", 
+#                                      "Stewart Island"),
+#                             x = c(174.10454, 174.48577, 174.78007, 175.39121, 175.47385, 175.77289, 176.17783, 178.01400, 174.04109, 176.91264, 174.83900, 173.85736, 173.27195, 174.02158,173.76990, 172.71692, 171.26325, 167.80224, 170.52268, 168.34934, 168.12928 ),
+#                             y = c(-35.27076, -35.82864, -36.83625, -36.26189, -36.77519, -36.60053, -37.65516, -38.68000, -39.05710, -39.47149, -41.27235, -41.14668, -41.25759, -41.26331,  -41.27549, -43.61146, -44.38661, -44.56204, -45.88077, -46.59581, -46.97323)) 
+# 
+# release_1984.sf <- st_as_sf(release.df, coords = c("x", "y"), crs = 4326)
+# 
+# release.sf <- release_1984.sf %>%
+#                         mutate(name = 1:21) %>%
+#                         sf::st_transform(crs = 2193)
+# 
+# plot(release.sf$geometry)
 
 ```
 
@@ -416,11 +396,11 @@ plot(release.sf$geometry)
 
 ```{r Import habitat raster}
 # read in raster
-habitat_raster <- raster::raster(file.path(wip_gis_directory, "hard_substrate_12.5clus_2km.img"))
+# habitat_raster <- raster::raster(file.path(wip_gis_directory, "hard_substrate_12.5clus_2km.img"))
 
 ```
 
-```{r IMport overwater distance}
+```{r Import overwater distance}
 ow_dist.df <- read.csv(file.path(inputs, "combined_distance_matrix_V2.csv"))
 
 ```
@@ -430,6 +410,31 @@ habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2
 ```
 
 # Explore & Manipulate
+
+```{r Pull out connectivity and count matrices}
+conn  <- ncvar_get(nc, "connectivity_matrix")   # 844 x 210
+count <- ncvar_get(nc, "count")
+alive <- ncvar_get(nc, "count_all_alive_particles")
+n_release <- ncvar_get(nc, "number_released_each_release_group")
+
+count.df <- as.data.frame(count)
+colSums(count.df)
+
+conn.df <- as.data.frame(conn)
+colSums(conn.df)
+
+```
+
+```{r Examine release groups}
+rg <- nc_open(file.path(full_path, "release_groups.nc"))
+
+names(rg$var)         # look for release points / start times per group
+
+p <- fromJSON(file.path(full_path, "params_as_executed.json"), simplifyVector = FALSE)
+
+str(p$release_groups, max.level = 2)
+str(p$class_class_roles$particle_statistics, max.level = 2)
+```
 
 ```{r Pull Release Group Lat/Lons}
 pts <- t(sapply(0:209, function(i) {
@@ -459,22 +464,20 @@ tm_shape(pts.sf) +
 
 ```
 
-```{r Rip Polygons}
+```{r Rip Habitat Polygons}
 poly_list <- lapply(0:843, function(i) {
   v  <- sprintf("Polygon_%04d", i)
   xy <- t(ncvar_get(nc, v))                     # n x 2 (x, y)
   if (any(xy[1, ] != xy[nrow(xy), ])) xy <- rbind(xy, xy[1, ])  # close ring if needed
-  list(
-    geom = st_polygon(list(xy)),
-    fid  = as.integer(ncatt_get(nc, v, "user_polygonID")$value),
-    inst = as.integer(ncatt_get(nc, v, "instanceID")$value)
-  )
+  list(geom = st_polygon(list(xy)),
+        fid  = as.integer(ncatt_get(nc, v, "user_polygonID")$value),
+        inst = as.integer(ncatt_get(nc, v, "instanceID")$value))
 })
 
 poly_nc.sf <- st_sf(row            = 1:844,                       # matrix row index
-                  instanceID     = sapply(poly_list, `[[`, "inst"),
-                  user_polygonID = sapply(poly_list, `[[`, "fid"),
-                  geometry       = st_sfc(lapply(poly_list, `[[`, "geom"), crs = 2193))
+                    instanceID     = sapply(poly_list, `[[`, "inst"),
+                    user_polygonID = sapply(poly_list, `[[`, "fid"),
+                    geometry       = st_sfc(lapply(poly_list, `[[`, "geom"), crs = 2193))
 
 st_bbox(poly_nc.sf)   # sanity check: should be NZ-wide NZTM metres
 all(poly_nc.sf$instanceID == poly_nc.sf$row - 1)    # should be TRUE
@@ -488,11 +491,9 @@ fid_poly_nodes.sf <- poly_nc.sf %>%
 
 gridcode_poly_nodes.sf <- fid_poly_nodes.sf %>%
   group_by(gridcode) %>%
-  summarise(
-    fids = paste0(fid, collapse = ", "),
-    geometry = st_union(geometry),
-    .groups = "drop"
-  ) %>%
+  summarise(fids = paste0(fid, collapse = ", "),
+            geometry = st_union(geometry),
+            .groups = "drop") %>%
   mutate(cent_grid = st_centroid(geometry))
 ```
 
@@ -888,36 +889,6 @@ custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f5
 # overall_connectivity.plot
 ```
 
-
-```{r}
-# Distance summaries
-max_dist <- max(count_total_ow.df$distance)
-
-# Split into one row per particle
-# distance_check.df <- distance_particle.df %>%
-#                             slice(rep(1:n(), distance_particle.df$particle)) %>%
-#                             dplyr::select(-particle)
-
-# distance_check.df <- distance_check.df %>%
-#                             group_by(distance) %>%
-#                             summarise(n = n())
-
-# Get mean distance particle travels
-mean_dist <- stats::weighted.mean(count_total_ow.df$distance, count_total_ow.df$total_particles)
-
-# Get median distance particle travels
-# median_dist <- median(distance_check.df$distance)
-median_dist <- matrixStats::weightedMedian(count_total_ow.df$distance,
-                                                 count_total_ow.df$total_particles)
-# get 95% of distance
-quantile_dist <- DescTools::Quantile(count_total_ow.df$distance, weights = count_total_ow.df$total_particles, probs = 0.95)
-
-distance_summary.df <- data.frame(max_dist = max_dist,
-                                    mean_dist = mean_dist,
-                                    median_dist = median_dist,
-                                    quantile_dist = quantile_dist)
-```
-
 ## Create Realised Dispersal network
 
 ```{r Create Edgelist}
@@ -1007,6 +978,88 @@ summary(real_disp.net)
 
 ```
 
+## Dispersal Stats
+
+```{r}
+# Distance summaries
+max_dist <- max(count_total_ow.df$distance)
+
+# Split into one row per particle
+# distance_check.df <- distance_particle.df %>%
+#                             slice(rep(1:n(), distance_particle.df$particle)) %>%
+#                             dplyr::select(-particle)
+
+# distance_check.df <- distance_check.df %>%
+#                             group_by(distance) %>%
+#                             summarise(n = n())
+
+# Get mean distance particle travels
+mean_dist <- stats::weighted.mean(count_total_ow.df$distance, count_total_ow.df$total_particles)
+
+# Get median distance particle travels
+# median_dist <- median(distance_check.df$distance)
+median_dist <- matrixStats::weightedMedian(count_total_ow.df$distance,
+                                                 count_total_ow.df$total_particles)
+# get 95% of distance
+quantile_dist <- DescTools::Quantile(count_total_ow.df$distance, weights = count_total_ow.df$total_particles, probs = 0.95)
+
+distance_summary.df <- data.frame(max_dist = max_dist,
+                                    mean_dist = mean_dist,
+                                    median_dist = median_dist,
+                                    quantile_dist = quantile_dist)
+```
+
+```{r}
+edgelist.df
+
+count_total_ow.list <- split(count_total_ow.df, count_total_ow.df$from)
+
+dispersal_stats.list <- vector("list", length(count_total_ow.list))
+
+for(i in seq_along(dispersal_stats.list)){
+  
+  message(paste0("Starting Diserpsal Stats for Release Point ", unique(count_total_ow.list[[i]]$from)))
+  
+  max_dist <- max(count_total_ow.list[[i]]$distance)
+
+  mean_dist <- stats::weighted.mean(count_total_ow.list[[i]]$distance, count_total_ow.list[[i]]$total_particles)
+
+  median_dist <- matrixStats::weightedMedian(count_total_ow.list[[i]]$distance,
+                                                 count_total_ow.list[[i]]$total_particles)
+  
+  quantile_dist <- unname(DescTools::Quantile(count_total_ow.list[[i]]$distance,
+                                            weights = count_total_ow.list[[i]]$total_particles,
+                                            probs = 0.95))
+
+  dispersal_stats.list[[i]] <- data.frame(species = target_species,
+                                          nID = unique(count_total_ow.list[[i]]$from),
+                                          max_dist = max_dist,
+                                          mean_dist = mean_dist,
+                                          median_dist = median_dist,
+                                          quantile_dist = quantile_dist) %>%
+                              merge(nid.df,
+                                    by = "nID",
+                                    all.x = TRUE) %>%
+                              dplyr::select(species, nID, node_name, everything())
+  
+   message(paste0("Finished Diserpsal Stats for Release Point ", unique(count_total_ow.list[[i]]$from)))
+
+  
+}
+
+dispersal_stats.df <- do.call("rbind", dispersal_stats.list)
+
+head(dispersal_stats.df)
+
+if(save_wip){
+  
+  saveRDS(dispersal_stats.df, file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_", version, ".rds")))
+  
+  message(paste0(species, " dispersal stats saved to ", file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_", version, ".rds"))))
+}
+
+
+```
 
 
 # Plot
@@ -1166,101 +1219,45 @@ if(save_outputs == TRUE){
 ```
 
 ```{r Create bar plot for spatial stats}
-# stats_combined.df3 <- stats_combined.df2 %>%
-#                                         mutate(release_point = ifelse(release_point == "Bay of Islands", 1, release_point),
-#                                                release_point = ifelse(release_point == "Whangarei (Northport)", 2, release_point),
-#                                                release_point = ifelse(release_point == "Auckland (Waitemata)", 3, release_point),
-#                                                release_point = ifelse(release_point == "Great Barrier Island (Tryphena Harbour)", 4, release_point),
-#                                                release_point = ifelse(release_point == "Tauranga", 5, release_point),
-#                                                species = target_species) 
-# 
-# saveRDS(stats_combined.df3, file.path(wip_r_directory, paste0(species, "_spatial_stats_combined_", version, ".rds")))
-# 
-# # 
-# # 
-# # # Plot the combined stats as bar chart
-# # area_combined.plot <- ggplot(stats_combined.df3, aes(x = release_point, y = dispersal_area, fill = type)) +
-# #                           geom_bar(stat = "identity", position = "dodge") +
-# #                           labs(x = "Release Point", y = expression("Dispersal Area (km"^2*")"), fill = "Type") +
-# #                           scale_fill_manual(values = c("realised" = "orange", "potential" = "steelblue"),
-# #                                             labels = c("realised" = "Realised Dispersal", "potential" = "Potential Dispersal")) +
-# #                           # ylim(0, 40000) +
-# #                           scale_y_continuous(expand = c(0, 0),
-# #                                              limits = c(0, 40000)) +
-# #                           theme_classic()
-# # area_combined.plot
-# # 
-# # max_dist_combined.plot <- ggplot(stats_combined.df3, aes(x = release_point, y = max_distance_km, fill = type)) +
-# #                           geom_bar(stat = "identity", position = "dodge") +
-# #                           labs(x = "Release Point", y = "Max Dispersal Distance (km)", fill = "Type") +
-# #                           scale_fill_manual(values = c("realised" = "orange", "potential" = "steelblue"),
-# #                                             labels = c("realised" = "Realised Dispersal", "potential" = "Potential Dispersal")) +
-# #                           scale_y_continuous(expand = c(0, 0),
-# #                                              limits = c(0, 300)) +
-# #                           theme_classic()
-# # max_dist_combined.plot
-# # 
-# # # COmbine both into single plot
-# # # stats_combined.plot <- ggpubr::ggarrange(area_combined.plot, max_dist_combined.plot,  
-# # #                                          # labels = c(target_species, ""),   
-# # #                                          common.legend = TRUE, 
-# # #                                          cols = 1)
-# # # stats_combined.plot
-# # # Save out RDS file
-# # saveRDS(area_combined.plot, file.path(wip_r_directory, paste0(species, "_area_dispersal_", version, ".rds")))
-# # saveRDS(max_dist_combined.plot, file.path(wip_r_directory, paste0(species, "_max_dist_dispersal_", version, ".rds")))
-# 
-# 
-# 
-# 
-# # load all RDS files with wip_r_directory in name
-# disp_spat_files <- list.files(wip_r_directory, pattern = paste0("_spatial_stats_combined_", version), full.names = TRUE)
-# 
-# # Load all RDS files
-# disp_spat_data <- lapply(disp_spat_files, readRDS)
-# 
-# # # bind 3 elements together with ggarrange in three rows
-# # disp_spat_combined_plot <- ggpubr::ggarrange(disp_spat_plots[[5]], disp_spat_plots[[6]], disp_spat_plots[[3]], disp_spat_plots[[4]], disp_spat_plots[[1]], disp_spat_plots[[2]],
-# #                                              labels = c("A", "", "B", "", "C", ""),
-# #                                              common.legend = TRUE,
-# #                                              ncol = 2,
-# #                                              nrow = 3)
-# # disp_spat_combined_plot
-# 
-# 
-# # Combine all RDS files
-# comb_disp_spat.df <- do.call(rbind, disp_spat_data)
-# 
-# comb_disp_spat.df2 <- comb_disp_spat.df %>%
-#                                 mutate(type = ifelse(type == "realised", "Connectivity", "Dispersal Potential")) 
-# 
-# # MAKE Box and whisker plot
-# custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
-# # create a box and whisker plot for probability in comb_site_prob.df, with each species having its own colour
-# comb_disp_area.plot <- ggplot(comb_disp_spat.df2, aes(x = species, y = dispersal_area, fill = species)) +
+# load all RDS files with wip_r_directory in name
+disp_spat_files <- list.files(wip_r_directory, pattern = paste0("_spatial_stats_combined_", version), full.names = TRUE)
+
+# Load all RDS files
+disp_spat_data <- lapply(disp_spat_files, readRDS)
+
+# Combine all RDS files
+comb_disp_spat.df <- do.call(rbind, disp_spat_data)
+
+
+
+# MAKE Box and whisker plot
+custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
+# create a box and whisker plot for probability in comb_site_prob.df, with each species having its own colour
+
+# comb_disp_area.plot <- ggplot(comb_disp_spat.df, aes(x = species, y = dispersal_area, fill = species)) +
 #   geom_boxplot() +
 #   scale_fill_manual(values = custom_colors) +
 #   labs(x = "Species",
 #        y = bquote(Dispersal ~ Area ~ (km^2))) +
-#   facet_wrap(~ type) +
+#   # facet_wrap(~ type) +
 #   theme_classic() +
 #   theme(legend.position = "none",
 #         axis.text.x = element_text(face = "italic"))
 # 
 # comb_disp_area.plot
-# 
-# comb_max_dist.plot <- ggplot(comb_disp_spat.df2, aes(x = species, y = max_distance_km, fill = species)) +
-#   geom_boxplot() +
-#   scale_fill_manual(values = custom_colors) +
-#   labs(x = "Species",
-#        y = "Max Distance (km)") +
-#   facet_wrap(~ type) +
-#   theme_classic() +
-#   theme(legend.position = "none",
-#         axis.text.x = element_text(face = "italic"))
-# 
-# comb_max_dist.plot
-# 
+
+comb_max_dist.plot <- ggplot(comb_disp_spat.df, aes(x = species, y = max_dist, fill = species)) +
+  geom_boxplot() +
+  scale_fill_manual(values = custom_colors) +
+  labs(x = "Species",
+       y = "Max Distance (km)") +
+  # facet_wrap(~ type) +
+  theme_classic() +
+  theme(legend.position = "none",
+        axis.text.x = element_text(face = "italic"))
+
+comb_max_dist.plot
+
 # comb_spat_dist.plot <- ggpubr::ggarrange(comb_disp_area.plot, comb_max_dist.plot,
 #                                            labels = c("A", "B"),
 #                                            common.legend = FALSE,
@@ -1319,6 +1316,8 @@ leaflet() %>%
 
 ```
 
+# Outputs
+
 ```{r Write out network as shapefiles}
 if(save_outputs == TRUE){
   MSEaC::igraph2shp(real_disp.net, 
@@ -1329,8 +1328,6 @@ if(save_outputs == TRUE){
 }
 
 ```
-
-# Outputs
 
 ```{r Write out spatial stats}
 # if(save_outputs){
