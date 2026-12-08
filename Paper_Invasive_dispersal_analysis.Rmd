@@ -65,8 +65,8 @@ pacman::p_load(gdistance)
 # Set the port and time step to extract
 # species info
 
-species         <- "Charybdis" # Genus of species
-target_species  <- "Charybdis japonica"
+# species         <- "Charybdis" # Genus of species
+# target_species  <- "Charybdis japonica"
 
 # species         <- "Sabella" # Genus of species
 # target_species  <- "Sabella spallanzanii"
@@ -74,8 +74,8 @@ target_species  <- "Charybdis japonica"
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
 # 
-# species         <- "Asterias" # Genus of species
-# target_species  <- "Asterias amurensis"
+species         <- "Asterias" # Genus of species
+target_species  <- "Asterias amurensis"
 
 # port info
 portId    <- 21 # Number of release points
@@ -105,7 +105,7 @@ portName <- portNames[portId]
 timeStep <- 4 # number of weeks
 
 # Output Saving
-save_outputs  <- FALSE
+save_outputs  <- TRUE
 save_wip      <- TRUE
 
 # Spatial toggles
@@ -1199,6 +1199,7 @@ patch.plot <- ggplot(comb_patches_reached.df2,
                       sec.axis = sec_axis(~ . / coeff, name = "Proportion Settled")) +
   # guides(fill  = "none",                                          # remove species legend
   #        alpha = guide_legend(override.aes = list(fill = "grey40"))) +  # neutral swatches for variable
+  facet_wrap( ~ species) +
   labs(x = "Release Point",
        alpha = "Variable") +
   theme_classic() +
