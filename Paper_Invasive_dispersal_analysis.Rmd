@@ -1,7 +1,7 @@
 ---
 title: "Dispersal Analysis for Paper"
 author: "Kyle Hilliam"
-date: "2024-09-24"
+date: "2026-11-20"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -9,7 +9,7 @@ editor_options:
 
 Code developed using R version 4.5.1 
 
-Remote code repository location: 
+Remote code repository location: https://github.com/KHilliam96/Invasive_larval_dispersal 
 
 # Aim: Import Dispersal Heatmaps and Run Analysis
 
