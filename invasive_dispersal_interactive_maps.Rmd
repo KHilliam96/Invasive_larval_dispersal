@@ -1,0 +1,449 @@
+---
+title: "Dispersal Network Interactive Map"
+author: "Kyle Hilliam"
+date: "2026-12-09"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+Code developed using R version 4.5.1 
+
+Remote code repository location: 
+
+# Aim: Create Interactive Maps for NIS Larval Dispersal
+
+# To Do: 
+
+
+# Changes
+
+
+# Important Notes
+- netcdf files come from Python code
+
+# Labelling System
+- .df, .list, .dist etc at the end of an object signify what class it is
+- df with spatial information and sf or sp objects will contain the coordinate system in their name, e.g., nodes_WGS1984.sf once transformed. But will not in first instance (nodes.df)
+
+# Setup
+
+```{r setup, include=FALSE}
+# https://bookdown.org/yihui/rmarkdown/r-code.html
+knitr::opts_chunk$set(echo = FALSE, message = FALSE,
+  warnings = FALSE, error = FALSE)
+```
+
+
+```{r Packages, include = FALSE}
+## Clear the space
+rm(list = ls())             # clear memory
+
+# Packages
+pacman::p_load(tidyverse)
+pacman::p_load(ncdf4)
+# library(readr)
+pacman::p_load(sf)
+pacman::p_load(rnaturalearth)
+pacman::p_load(raster)
+pacman::p_load(viridis)
+pacman::p_load(gridExtra)
+pacman::p_load(tmap)
+pacman::p_load(terra)
+pacman::p_load(beepr) 
+pacman::p_load(tuneR)
+pacman::p_load(DescTools)
+pacman::p_load(igraph)
+pacman::p_load(jsonlite)
+pacman::p_load(leaflet)
+pacman::p_load(gdistance)
+
+```
+
+```{r Set Up Run Info}
+# Output Saving
+save_outputs  <- FALSE
+save_wip      <- TRUE
+
+# Version names
+version <- "paper_V1"
+
+# change from scientific notation
+options(scipen=999)
+
+```
+
+```{r File Locations, include = FALSE}
+project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+
+if(Sys.info()["nodename"] == "Control"){
+  
+  project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
+
+}
+
+if(Sys.info()["nodename"] == "KYLE_LS"){
+  
+  project_directory <- "S:/RDS28221-BiosecurityToolbox (eSolutions Admin)/individualProjects/invasiveLarvalDispersalKyle/Data"
+
+  
+}
+
+setwd(project_directory)
+getwd()
+# Get the date
+
+output_date <- Sys.Date()
+
+# Get the location of our input data (this folder was created manually when
+# saving the data)
+
+inputs <- file.path(project_directory, "1_rawInputs")
+
+# All other folders can be created in the code (note, will only do this once)
+
+# Create a directory to store current work in progress and files created in R
+
+wip_r_directory <- file.path(project_directory, "2_codeWIP")
+
+if (!"work_in_progress_R" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(wip_r_directory)
+  
+  print("creating directory to store wip files")
+  
+} else {
+  
+  print("found existing wip directory")
+  
+}
+
+# Create a directory to store current work in progress and files created in GIS
+# software then used by this code
+
+wip_gis_directory <- file.path(project_directory, "3_nonCodeWIP")
+
+if (!"work_in_progress_GIS" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(wip_gis_directory)
+  
+  print("creating directory to store GIS wip files")
+  
+} else {
+  
+  print("found existing GIS wip directory")
+  
+}
+
+# Create a directory to store all finalised outputs
+
+processed_output_directory <- file.path(project_directory, "4_cleanOutputs")
+
+if (!"processed_outputs" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(processed_output_directory)
+  
+  print("creating directory to store outputs")
+  
+} else {
+  
+  print("found existing outputs directory")
+  
+}
+
+  
+figure_directory <- file.path(project_directory, "5_manuscriptFigures")
+
+if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(figure_directory)
+  
+  print("creating directory to store figures")
+  
+} else {
+  
+  print("found existing figure directory")
+  
+  
+}
+
+```
+
+# Import
+
+```{r Import Nodes}
+node_files <- list.files(processed_output_directory, 
+                                      pattern = paste0("_realised_dispersal_network_", version, "_nodes\\.shp$"),
+                                      full.names = TRUE,
+                                      recursive = TRUE)
+
+# Species = everything in the file name before "_realised_dispersal_network"
+species <- sub("_realised_dispersal_network.*$", "", basename(node_files))
+
+node_data.list <- lapply(seq_along(node_files), function(i) {
+  x <- sf::st_read(node_files[i], quiet = TRUE)
+  x$species <- species[i]
+  x
+})
+
+names(node_data.list) <- species
+```
+
+
+```{r Import edges}
+edge_files <- list.files(processed_output_directory,
+                          pattern = paste0("_realised_dispersal_network_", version, "_edges\\.shp$"),
+                          full.names = TRUE,
+                          recursive = TRUE)
+
+# Species = everything in the file name before "_realised_dispersal_network"
+species <- sub("_realised_dispersal_network.*$", "", basename(edge_files))
+
+edge_data.list <- lapply(seq_along(edge_files), function(i) {
+  x <- sf::st_read(edge_files[i], quiet = TRUE)
+  x$species <- species[i]
+  x
+})
+
+names(edge_data.list) <- species
+```
+
+# Manipulate
+- Transform to wgs1984
+- Seperate into nodes for symbology, specifically release points and habitat nodes
+- Set up symbology and breaks for nodes and edges
+
+```{r Add species names}
+head(node_data.list[[1]])
+
+node_data.list2 <- vector("list", length(node_data.list))
+release_points.list <- vector("list", length(node_data.list))
+edge_data.list2 <- vector("list", length(edge_data.list))
+
+for(i in seq_along(node_data.list)){
+  
+  print(i)
+  
+  node_data.list2[[i]] <- node_data.list[[i]] %>%
+                               st_transform(crs = "EPSG:4326") %>% # transform to wgs1984
+                                mutate(nID = as.numeric(nID)) %>%
+                               filter(!nID %in% 1:21)
+  
+   release_points.list[[i]] <- node_data.list[[i]] %>%
+                               st_transform(crs = "EPSG:4326") %>% # transform to wgs1984
+                                mutate(nID = as.numeric(nID)) %>%
+                               filter(nID %in% 1:21) %>%
+                                dplyr::select(-species)
+  
+  edge_data.list2[[i]] <- edge_data.list[[i]] %>%
+                               st_transform(crs = "EPSG:4326") # transform to wgs1984
+  
+  
+  
+}
+
+head(node_data.list2[[i]])
+
+# Bind together edgelist and node data
+node_data.sf <- do.call("rbind", node_data.list2)
+
+edge_data.sf <- do.call("rbind", edge_data.list2)
+
+
+# Split info sf objects for each species 
+charybdis_nodes_wgs1984.sf <- node_data.sf %>%
+                                filter(species == "Charybdis")
+
+sabella_nodes_wgs1984.sf <- node_data.sf %>%
+                                filter(species == "Sabella")
+
+asterias_nodes_wgs1984.sf <- node_data.sf %>%
+                                filter(species == "Asterias")
+
+charybdis_edges_wgs1984.sf <- edge_data.sf %>%
+                                filter(species == "Charybdis")
+
+sabella_edges_wgs1984.sf <- edge_data.sf %>%
+                                filter(species == "Sabella")
+
+asterias_edges_wgs1984.sf <- edge_data.sf %>%
+                                filter(species == "Asterias")
+
+
+# release points
+release_points.sf <- do.call("rbind", release_points.list) %>%
+                          distinct()
+```
+
+```{r Set up symbology for nodes}
+node_breaks <- c(0, 0.00001, 0.001, 0.01, 0.1, 0.25, Inf)
+# quant_breaks_edges <-  quantile(node_data.list2[[i]]$in_strn, probs = c(0, 0.2, 0.4, 0.75, 0.9, 1))
+
+  # Create binned variable column
+  charybdis_nodes_wgs1984.sf$weight_bin <- cut(charybdis_nodes_wgs1984.sf$in_strn, breaks = node_breaks,
+                                           labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
+  asterias_nodes_wgs1984.sf$weight_bin <- cut(asterias_nodes_wgs1984.sf$in_strn, breaks = node_breaks,
+                                           labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
+  sabella_nodes_wgs1984.sf$weight_bin <- cut(sabella_nodes_wgs1984.sf$in_strn, breaks = node_breaks,
+                                           labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
+  
+  
+  node_custom_weights <- c(2, 6, 8, 12, 16, 20)
+
+  node_sizes <- function(bin) {
+    # Map vessel_bin values to node_custom_weights
+    return(node_custom_weights[bin])
+  }
+  
+```
+
+```{r Set Up Edge Symbology}
+# Calculate breaks
+edge_breaks <- c(0, 0.00001, 0.001, 0.01, 0.1, 0.25, Inf)
+# edge_breaks <-  quantile(edge_data.list2[[i]]$weight , probs = c(0, 0.2, 0.4, 0.75, 0.9, 1))
+
+# Create binned variable column
+charybdis_edges_wgs1984.sf$weight_bin <- cut(charybdis_edges_wgs1984.sf$weight, breaks = edge_breaks,
+                                           labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
+asterias_edges_wgs1984.sf$weight_bin <- cut(asterias_edges_wgs1984.sf$weight, breaks = edge_breaks,
+                                           labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
+sabella_edges_wgs1984.sf$weight_bin <- cut(sabella_edges_wgs1984.sf$weight, breaks = edge_breaks,
+                                           labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
+
+# Custom edge weights
+custom_weights <- c(1, 4, 6, 8, 10, 12)
+
+edge_weights <- function(bin) {
+  # Map vessel_bin values to custom_weights
+  return(custom_weights[bin])
+}
+  
+
+# Create color factor using the custom palette
+edge_palette <- c("darkgrey", "#DFC9A1", "#FFE295", "#F1CA78", "#E7A244", "#873300")
+edge_pal     <- colorFactor(palette = edge_palette, edge_data.list2[[i]]$weight_bin)
+
+  
+```
+
+# Plot
+
+```{r Plot in Leaflet}
+# Plot with leaflet
+dispersal_leaflet.plot <- leaflet() %>%
+                            leaflet(options = leafletOptions(maxZoom = 13)) %>%
+                            addProviderTiles(providers$OpenStreetMap.Mapnik, 
+                                             group = "OSM Mapnik") %>%
+                            setView(173.40, -40, zoom = 4) %>%
+                            addControl(html = "<div id='map-title' style='font-weight: bold;'>Dispersal of NIS Larvae from Entry Points into NZ </div>", 
+                                       position = "topright") %>%
+                            addScaleBar(position = "bottomright") %>%
+                            hideGroup(c("Sabella spallanzanii",
+                                        "Asterias amurensis")) %>% # Hide all but first layer
+                            addLayersControl(baseGroups = c("Charybdis japonica", 
+                                                           "Sabella spallanzanii",
+                                                           "Asterias amurensis"),
+                                     options = layersControlOptions(collapsed = FALSE)) %>%
+                            addEasyButton(easyButton(icon = "fa-globe",
+                                                      title = "Reset View",
+                                                      onClick = JS("function(btn, map){ map.setView([-40, 173.40], 4); }"))) %>%
+                            addMiniMap(tiles = providers$OpenStreetMap.Mapnik,  # match the default main map base layer
+                                        toggleDisplay = TRUE,
+                                        minimized = TRUE,
+                                        position = "topleft") # add inset map
+
+# Split edgelists into lists
+charybdis_edges_wgs1984.list <- split(charybdis_edges_wgs1984.sf, charybdis_edges_wgs1984.sf$weight_bin)
+sabella_edges_wgs1984.list   <- split(sabella_edges_wgs1984.sf, sabella_edges_wgs1984.sf$weight_bin)
+asterias_edges_wgs1984.list  <- split(asterias_edges_wgs1984.sf, asterias_edges_wgs1984.sf$weight_bin)
+  
+# Apply edgelists to 
+for(i in seq_along(charybdis_edges_wgs1984.list)){
+  
+  
+  # add edges sequentially
+  dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
+    addPolylines(data = charybdis_edges_wgs1984.list[[i]],
+                 color = ~edge_pal(weight_bin),
+                 opacity = 0.7,
+                 weight = ~edge_weights(weight_bin),
+                 group = "Charybdis japonica",
+                 label = ~ paste0("From ", fromnam, " To ", toname),
+                 popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight)) %>% # Charybdis
+    addPolylines(data = sabella_edges_wgs1984.list[[i]],
+                 color = ~edge_pal(weight_bin),
+                 opacity = 0.7,
+                 weight = ~edge_weights(weight_bin),
+                 group = "Sabella spallanzanii",
+                 label = ~ paste0(" From ", fromnam, " To ", toname),
+                 popup = ~ paste0(" From ", fromnam, " To ", toname, ", Connectivity =", weight)) %>% # Sabella
+    addPolylines(data = asterias_edges_wgs1984.list[[i]],
+                 color = ~edge_pal(weight_bin),
+                 opacity = 0.7,
+                 weight = ~edge_weights(weight_bin),
+                 group = "Asterias amurensis",
+                 label = ~ paste0("From ", fromnam, " To ", toname),
+                 popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight))  # Asterias
+  
+  
+  
+  
+}
+
+
+dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
+                              addCircleMarkers(data        = charybdis_nodes_wgs1984.sf,
+                                               radius      = ~ node_sizes(weight_bin),
+                                               fill        = TRUE,
+                                               fillColor   = ~edge_pal(weight_bin),
+                                               fillOpacity = 0.8,
+                                               stroke      = TRUE,
+                                               color       = "black",   # outline colour
+                                               weight      = 1,         # outline width in pixels
+                                               opacity     = 0.8,         # outline opacity
+                                               label       = ~node_nm,
+                                               popup       = ~ paste0(node_nm, ", ", in_strn),
+                                               group       = "Charybdis japonica")  %>%
+                              addCircleMarkers(data        = sabella_nodes_wgs1984.sf,
+                                              radius      = ~ node_sizes(weight_bin),
+                                               fill        = TRUE,
+                                               fillColor   = ~edge_pal(weight_bin),
+                                               fillOpacity = 0.8,
+                                               stroke      = TRUE,
+                                               color       = "black",   # outline colour
+                                               weight      = 1,         # outline width in pixels
+                                               opacity     = 0.8,         # outline opacity
+                                               label       = ~node_nm,
+                                              popup = ~ paste0(node_nm, ", ", in_strn),
+                                              group = "Sabella spallanzanii")  %>%
+                              addCircleMarkers(data        = asterias_nodes_wgs1984.sf,
+                                              radius      = ~ node_sizes(weight_bin),
+                                               fill        = TRUE,
+                                               fillColor   = ~edge_pal(weight_bin),
+                                               fillOpacity = 0.8,
+                                               stroke      = TRUE,
+                                               color       = "black",   # outline colour
+                                               weight      = 1,         # outline width in pixels
+                                               opacity     = 0.8,         # outline opacity
+                                               label       = ~node_nm,
+                                              popup = ~ paste0(node_nm, ", ", in_strn),
+                                              group = "Asterias amurensis")  %>%
+                              addCircleMarkers(data        = release_points.sf,
+                                                radius      = ~ 10,
+                                                color       = "#C2185B",
+                                                fillOpacity = 0.8,
+                                                stroke      = FALSE,
+                                                label       = ~node_nm,
+                                                popup = ~ paste0(node_nm, ", "))
+
+dispersal_leaflet.plot
+
+
+```
+
+# Output
+
+```{r}
+
+```
+
