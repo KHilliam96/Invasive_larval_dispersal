@@ -7,14 +7,14 @@ editor_options:
   chunk_output_type: console
 ---
 
-Code developed using R version 4.3.3 
+Code developed using R version 4.5.1 
 
 Remote code repository location: 
 
 # Aim: Import Dispersal Heatmaps and Run Analysis
 
 # To Do: 
-- check max distance is in correct unit and is actually max distance not min
+
 
 # Changes
 
@@ -42,6 +42,7 @@ rm(list = ls())             # clear memory
 # Packages
 pacman::p_load(tidyverse)
 pacman::p_load(ncdf4)
+pacman::p_load(tidync)
 # library(readr)
 pacman::p_load(sf)
 pacman::p_load(rnaturalearth)
@@ -60,7 +61,6 @@ pacman::p_load(gdistance)
 
 ```
 
-
 ```{r Set Up Run Info}
 # Set the port and time step to extract
 # species info
@@ -68,14 +68,14 @@ pacman::p_load(gdistance)
 # species         <- "Charybdis" # Genus of species
 # target_species  <- "Charybdis japonica"
 
-# species         <- "Sabella" # Genus of species
-# target_species  <- "Sabella spallanzanii"
+species         <- "Sabella" # Genus of species
+target_species  <- "Sabella spallanzanii"
 
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
 # 
-species         <- "Asterias" # Genus of species
-target_species  <- "Asterias amurensis"
+# species         <- "Asterias" # Genus of species
+# target_species  <- "Asterias amurensis"
 
 # port info
 portId    <- 21 # Number of release points
@@ -254,47 +254,6 @@ gridcode  <- poly.sf$gridcode
 ```
 
 ```{r Import netcdf4 file for connectivity matrix}
-# read all files in a directory file.path(inputs) that match the pattern "stats_gridded_age_heat_maps.nc"
-# full_path <- file.path(inputs, input_folder)
-# list.files(full_path)
-# # pattern <- "stats_gridded_age_heat_maps.nc"
-# pattern <- "stats_polygon_age_000_Connectivity_matrix"
-# # pattern <- "grid000.nc"
-# # pattern <- "stats_gridded_age_001_particle_statistics_0001"
-# 
-# files <- list.files(full_path, 
-#                     pattern = pattern, 
-#                     full.names = TRUE)
-# 
-# # Print the matching file paths
-# if (length(files) > 0) {
-#   cat("Matching files:\n")
-#   print(files)
-# } else {
-#   cat("No files matching the pattern were found.\n")
-# }
-# 
-# 
-# # Import the files as a list
-# heatmap_ncdf4.list <- list()
-# for (file in files) {
-#   heatmap_ncdf4.list[[file]] <- ncdf4::nc_open(file)
-# }
-# 
-# print(heatmap_ncdf4.list[[1]])
-# 
-# class(heatmap_ncdf4.list[[1]])
-# names(heatmap_ncdf4.list[[1]]$var)
-# length(heatmap_ncdf4.list)
-# 
-# 
-# names(heatmap_ncdf4.list[[1]]$var)
-# # heatmap_ncdf4.list[[1]]$var$release_group_names
-# # heatmap_ncdf4.list[[1]]$var$connectivity_matrix
-
-```
-
-```{r Import netcdf4 file for connectivity matrix}
 full_path <- file.path(inputs, input_folder)
 
 f  <- file.path(full_path, "stats_polygon_age_000_Connectivity_matrix.nc")
@@ -308,7 +267,6 @@ names(nc$var)             # variable names
 sapply(nc$var, function(v) paste(sapply(v$dim, `[[`, "name"), 
                                  sapply(v$dim, `[[`, "len"), sep = "=", collapse = " x "))
 
-pacman::p_load(tidync)
 tidync(f)                       # lists grids and variables
 tidync(f) %>% activate("count") %>% hyper_dims()
 ```
@@ -334,44 +292,6 @@ species_nodes.df <- read.csv(file.path(inputs,
 nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
 ```
 
-```{r import Release points}
-# release.sf <-   st_read(file.path(wip_gis_directory, "release_points_V1.shp"))
-# 
-# # Create release sf with updated points
-# release.df <- data.frame(rls_pnt = c("Bay of Islands", 
-#                                      "Whangarei (Northport)", 
-#                                      "Auckland (Waitemata)", 
-#                                      "Tryphena Harbour (Great Barrier Island)", 
-#                                      "Coromandel",
-#                                      "Great Mercury Island", 
-#                                      "Tauranga", 
-#                                      "Gisborne", 
-#                                      "Taranaki", 
-#                                      "Napier", 
-#                                      "Wellington",  
-#                                      "Marlbourough Sounds", 
-#                                      "Nelson", 
-#                                      "Picton", 
-#                                      "Havelock", 
-#                                      "Lyttleton", 
-#                                      "Timaru", 
-#                                      "Milford Sound", 
-#                                      "Dunedin (Port Chalmers)", 
-#                                      "Bluff", 
-#                                      "Stewart Island"),
-#                             x = c(174.10454, 174.48577, 174.78007, 175.39121, 175.47385, 175.77289, 176.17783, 178.01400, 174.04109, 176.91264, 174.83900, 173.85736, 173.27195, 174.02158,173.76990, 172.71692, 171.26325, 167.80224, 170.52268, 168.34934, 168.12928 ),
-#                             y = c(-35.27076, -35.82864, -36.83625, -36.26189, -36.77519, -36.60053, -37.65516, -38.68000, -39.05710, -39.47149, -41.27235, -41.14668, -41.25759, -41.26331,  -41.27549, -43.61146, -44.38661, -44.56204, -45.88077, -46.59581, -46.97323)) 
-# 
-# release_1984.sf <- st_as_sf(release.df, coords = c("x", "y"), crs = 4326)
-# 
-# release.sf <- release_1984.sf %>%
-#                         mutate(name = 1:21) %>%
-#                         sf::st_transform(crs = 2193)
-# 
-# plot(release.sf$geometry)
-
-```
-
 [, ], # Bay of Islands - 
 [, ], # Whangarei - 617
 [, ], # Auckland - 28
@@ -393,12 +313,6 @@ nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
 [, ], # Dunedin (Port Chalmers) - 137
 [, ], # Bluff - 54
 [, ]  # Stewart Island - 1711 
-
-```{r Import habitat raster}
-# read in raster
-# habitat_raster <- raster::raster(file.path(wip_gis_directory, "hard_substrate_12.5clus_2km.img"))
-
-```
 
 ```{r Import overwater distance}
 ow_dist.df <- read.csv(file.path(inputs, "combined_distance_matrix_V2.csv"))
@@ -536,11 +450,6 @@ site_release_n.df <- n_release.df %>%
 ```
 
 ```{r Condense by Habitat Polygons}
-# poly.df <- poly.sf %>%
-#               st_drop_geometry() %>%
-#               rename(fid = FID) %>%
-#               dplyr::select(fid, gridcode)
-
 poly.df <- fid_poly_nodes.sf %>%
               st_drop_geometry() %>%
               dplyr::select(fid, gridcode)
@@ -589,7 +498,6 @@ conn_long_clean.df %>%
   arrange(desc(total_connectivity))
 ```
 
-
 ## Calculate Dispersal Distances
 
 ```{r Create Habitat Nodes}
@@ -602,15 +510,6 @@ habitat_points.sf3 <- habitat_points.sf2 %>%
                           mutate(lon = st_coordinates(geometry)[, 1],
                                  lat = st_coordinates(geometry)[, 2]) %>%
                           rename(pu_id = gridcode)
-
-# habitat_nodes.df <- habitat_points.sf3 %>%
-#                                   dplyr::select(pu_id, lat, lon) %>%
-#                                   sf::st_drop_geometry() %>%
-#                                   distinct() %>%
-#                                   mutate(node_name = paste0("Habitat_", pu_id))%>%
-#                                   rename(nID = pu_id) %>%
-#                                   dplyr::select(nID, node_name, lat, lon) %>%
-#                                   mutate(nID = (nID + portId))
 
 habitat_nodes.df <- gridcode_poly_nodes.sf %>%
                                   rename(pu_id = gridcode) %>%
@@ -734,7 +633,6 @@ habitat_sites.sf <- st_read(file.path(wip_gis_directory, "habitat_sites_shifted2
 # Convert to SP
 release_sites.sp <- as(release_sites.sf, "Spatial")            # Convert sites from sf back to sp for overwater calculation
 habitat_sites.sp  <- as(habitat_sites.sf, "Spatial")            # Convert sites from sf back to sp for overwater calculation
-
 
 # Write out manipulated nodes as shapefile
 # st_write(sites.sf2, "~/sites.shp", append = FALSE, layer_options = "ENCODING=UTF-8")
@@ -872,23 +770,6 @@ count_total_ow.df <- count_total.df %>%
 
 ```
 
-```{r}
-custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
-# 
-# overall_connectivity.plot <-  ggplot(count_total_ow.df, aes(prop)) +
-#                                         geom_histogram(color = "black", fill = "steelblue",
-#                                                        alpha = 0.7,
-#                                                        boundary = 0) +
-#                                         labs(title = paste0(target_species, " Modelled Larval Dispersal"),
-#                                              x = "Connectivity (Probability)",
-#                                              y = "Frequency") +
-#                                         scale_y_continuous(expand = c(0,0)) +
-#                                         theme_classic() +
-#                                         scale_y_log10()
-# 
-# overall_connectivity.plot
-```
-
 ## Create Realised Dispersal network
 
 ```{r Create Edgelist}
@@ -945,6 +826,12 @@ patch_data <- lapply(patch_files, readRDS)
 # Combine all RDS files
 comb_patches_reached.df <- do.call(rbind, patch_data) %>%
                             arrange(nID)
+
+total_patches.df <- comb_patches_reached.df %>%
+                      group_by(species) %>%
+                      summarise(total_patches = sum(patches_reached),
+                                total_particles = sum(total_particles),
+                                .groups = "drop")
 
 ```
 
@@ -1061,7 +948,6 @@ if(save_wip){
 
 ```
 
-
 # Plot
 
 ```{r Plot Distance vs Probability}
@@ -1137,30 +1023,30 @@ if(save_outputs == TRUE){
 saveRDS(dist_prob.plot, file.path(wip_r_directory, paste0(species, "_Distance_Probability_Curve_", version, ".rds")))
 
 # load all RDS files with wip_r_directory in name
-# dist_prob_files <- list.files(wip_r_directory, pattern = paste0("Distance_Probability_Curve_", version), full.names = TRUE)
-# 
-# # Load all RDS files
-# dist_prob_plots <- lapply(dist_prob_files, readRDS)
-# 
-# # # Combine all plots
-# # dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
-# # dist_prob_combined
-# 
-# dist_prob_combined <- ggpubr::ggarrange(dist_prob_plots[[3]], dist_prob_plots[[2]], dist_prob_plots[[1]],
-#                                              labels = c("A", "B", "C"),
-#                                              # common.legend = TRUE,
-#                                              ncol = 1,
-#                                              nrow = 3)
+dist_prob_files <- list.files(wip_r_directory, pattern = paste0("Distance_Probability_Curve_", version), full.names = TRUE)
+
+# Load all RDS files
+dist_prob_plots <- lapply(dist_prob_files, readRDS)
+
+# # Combine all plots
+# dist_prob_combined <- do.call(gridExtra::grid.arrange, dist_prob_plots)
 # dist_prob_combined
-# 
-# # Save combined plot
-# if(save_outputs == TRUE){
-#   ggsave(file.path(figure_directory,
-#                    paste0("Distance_Probability_Curve_Combined_", version, ".png")),
-#          plot = dist_prob_combined,
-#          width = 10, height = 8)
-#   message("Combined Discrete Dispersal Kernel Plot Saved")
-# }
+
+dist_prob_combined <- ggpubr::ggarrange(dist_prob_plots[[3]], dist_prob_plots[[2]], dist_prob_plots[[1]],
+                                             labels = c("A", "B", "C"),
+                                             # common.legend = TRUE,
+                                             ncol = 1,
+                                             nrow = 3)
+dist_prob_combined
+
+# Save combined plot
+if(save_outputs == TRUE){
+  ggsave(file.path(figure_directory,
+                   paste0("Distance_Probability_Curve_Combined_", version, ".png")),
+         plot = dist_prob_combined,
+         width = 10, height = 8)
+  message("Combined Discrete Dispersal Kernel Plot Saved")
+}
 
 
 ```
@@ -1229,10 +1115,7 @@ disp_spat_data <- lapply(disp_spat_files, readRDS)
 # Combine all RDS files
 comb_disp_spat.df <- do.call(rbind, disp_spat_data)
 
-
-
 # MAKE Box and whisker plot
-custom_colors <- c("Asterias amurensis" = "#bc5090", "Charybdis japonica" = "#f59f00", "Sabella spallanzanii" = "#f9615f") # Add more as needed
 # create a box and whisker plot for probability in comb_site_prob.df, with each species having its own colour
 
 # comb_disp_area.plot <- ggplot(comb_disp_spat.df, aes(x = species, y = dispersal_area, fill = species)) +
