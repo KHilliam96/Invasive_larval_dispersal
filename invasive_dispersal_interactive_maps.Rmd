@@ -330,16 +330,15 @@ edge_pal     <- colorFactor(palette = edge_palette, edge_data.list2[[i]]$weight_
 
 ```{r Plot in Leaflet}
 # Plot with leaflet
-dispersal_leaflet.plot <- leaflet() %>%
-                            leaflet(options = leafletOptions(maxZoom = 13)) %>%
-                            addProviderTiles(providers$OpenStreetMap.Mapnik, 
-                                             group = "OSM Mapnik") %>%
+dispersal_leaflet.plot <- leaflet(options = leafletOptions(maxZoom = 13)) %>%
+                            addMapPane("edges",  zIndex = 410) %>%
+                            addMapPane("nodes",  zIndex = 420) %>%
+                            addMapPane("release_points", zIndex = 450) %>%   # highest = always on top
+                            addProviderTiles(providers$OpenStreetMap.Mapnik, group = "OSM Mapnik") %>%
                             setView(173.40, -40, zoom = 4) %>%
                             addControl(html = "<div id='map-title' style='font-weight: bold;'>Dispersal of NIS Larvae from Entry Points into NZ </div>", 
                                        position = "topright") %>%
                             addScaleBar(position = "bottomright") %>%
-                            hideGroup(c("Sabella spallanzanii",
-                                        "Asterias amurensis")) %>% # Hide all but first layer
                             addLayersControl(baseGroups = c("Charybdis japonica", 
                                                            "Sabella spallanzanii",
                                                            "Asterias amurensis"),
@@ -369,21 +368,24 @@ for(i in seq_along(charybdis_edges_wgs1984.list)){
                  weight = ~edge_weights(weight_bin),
                  group = "Charybdis japonica",
                  label = ~ paste0("From ", fromnam, " To ", toname),
-                 popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight)) %>% # Charybdis
+                 popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight),
+                 options = pathOptions(pane = "edges")) %>% # Charybdis
     addPolylines(data = sabella_edges_wgs1984.list[[i]],
                  color = ~edge_pal(weight_bin),
                  opacity = 0.7,
                  weight = ~edge_weights(weight_bin),
                  group = "Sabella spallanzanii",
                  label = ~ paste0(" From ", fromnam, " To ", toname),
-                 popup = ~ paste0(" From ", fromnam, " To ", toname, ", Connectivity =", weight)) %>% # Sabella
+                 popup = ~ paste0(" From ", fromnam, " To ", toname, ", Connectivity =", weight),
+                 options = pathOptions(pane = "edges")) %>% # Sabella
     addPolylines(data = asterias_edges_wgs1984.list[[i]],
                  color = ~edge_pal(weight_bin),
                  opacity = 0.7,
                  weight = ~edge_weights(weight_bin),
                  group = "Asterias amurensis",
                  label = ~ paste0("From ", fromnam, " To ", toname),
-                 popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight))  # Asterias
+                 popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight),
+                 options = pathOptions(pane = "edges"))  # Asterias
   
   
   
@@ -403,7 +405,8 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                opacity     = 0.8,         # outline opacity
                                                label       = ~node_nm,
                                                popup       = ~ paste0(node_nm, ", ", in_strn),
-                                               group       = "Charybdis japonica")  %>%
+                                               group       = "Charybdis japonica",
+                                               options     = pathOptions(pane = "nodes"))  %>%
                               addCircleMarkers(data        = sabella_nodes_wgs1984.sf,
                                               radius      = ~ node_sizes(weight_bin),
                                                fill        = TRUE,
@@ -415,7 +418,8 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                opacity     = 0.8,         # outline opacity
                                                label       = ~node_nm,
                                               popup = ~ paste0(node_nm, ", ", in_strn),
-                                              group = "Sabella spallanzanii")  %>%
+                                              group = "Sabella spallanzanii",
+                                               options     = pathOptions(pane = "nodes"))  %>%
                               addCircleMarkers(data        = asterias_nodes_wgs1984.sf,
                                               radius      = ~ node_sizes(weight_bin),
                                                fill        = TRUE,
@@ -427,14 +431,16 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                opacity     = 0.8,         # outline opacity
                                                label       = ~node_nm,
                                               popup = ~ paste0(node_nm, ", ", in_strn),
-                                              group = "Asterias amurensis")  %>%
+                                              group = "Asterias amurensis",
+                                               options     = pathOptions(pane = "nodes"))  %>%
                               addCircleMarkers(data        = release_points.sf,
                                                 radius      = ~ 10,
                                                 color       = "#C2185B",
                                                 fillOpacity = 0.8,
                                                 stroke      = FALSE,
                                                 label       = ~node_nm,
-                                                popup = ~ paste0(node_nm, ", "))
+                                                popup = ~ paste0(node_nm, ", "),
+                                               options     = pathOptions(pane = "release_points"))
 
 dispersal_leaflet.plot
 
