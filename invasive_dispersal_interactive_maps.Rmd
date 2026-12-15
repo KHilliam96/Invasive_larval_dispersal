@@ -58,6 +58,7 @@ pacman::p_load(jsonlite)
 pacman::p_load(leaflet)
 pacman::p_load(gdistance)
 pacman::p_load(htmltools)
+pacman::p_load(htmlwidgets)
 
 ```
 
@@ -533,10 +534,10 @@ dispersal_leaflet.plot
 if(save_outputs){
   
   saveWidget(dispersal_leaflet.plot, 
-             file = "C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersalindex.html", 
+             file = "C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersal/index.html", 
              selfcontained = TRUE)
   
-  message("Leaflet Map written to index.html")
+  message("Leaflet Map written to C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersal/index.html")
   
   
 }
