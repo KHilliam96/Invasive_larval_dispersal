@@ -333,7 +333,7 @@ edge_pal     <- colorFactor(palette = edge_palette, edge_data.list2[[i]]$weight_
 
 # Plot
 
-```{r Plot in Leaflet}
+```{r Set up Leaflet legend}
 bin_labels <- c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01",
                 "0.01 - 0.1", "0.1 - 0.25", ">0.25")
 
@@ -384,6 +384,11 @@ map_legend <- HTML(paste0(
     '</table>',
   '</div>'))
 
+```
+
+
+```{r Plot in Leaflet}
+
 # Plot with leaflet
 dispersal_leaflet.plot <- leaflet(options = leafletOptions(maxZoom = 13)) %>%
                             addMapPane("edges",  zIndex = 410) %>%
@@ -403,7 +408,7 @@ dispersal_leaflet.plot <- leaflet(options = leafletOptions(maxZoom = 13)) %>%
                             hideGroup(c(grp_sabella, grp_asterias)) %>% # Hide all but first layer 
                             addEasyButton(easyButton(icon = "fa-globe",
                                                       title = "Reset View",
-                                                      onClick = JS("function(btn, map){ map.setView([-40, 173.40], 4); }"))) %>%
+                                                      onClick = JS("function(btn, map){ map.setView([-41, 173.40], 6); }"))) %>%
                         addControl(html = "<div id='map-title'>Author: Kyle Hilliam</div>",
                                           position = "bottomleft") %>%
                             addMiniMap(tiles = providers$OpenStreetMap.Mapnik,  # match the default main map base layer
@@ -524,7 +529,6 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
   ")
 
 dispersal_leaflet.plot
-
 
 ```
 
