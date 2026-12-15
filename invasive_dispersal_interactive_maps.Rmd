@@ -57,6 +57,7 @@ pacman::p_load(igraph)
 pacman::p_load(jsonlite)
 pacman::p_load(leaflet)
 pacman::p_load(gdistance)
+pacman::p_load(htmltools)
 
 ```
 
@@ -311,7 +312,8 @@ sabella_edges_wgs1984.sf$weight_bin <- cut(sabella_edges_wgs1984.sf$weight, brea
                                            labels = c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01", "0.01 - 0.1", "0.1 - 0.25", ">0.25"))
 
 # Custom edge weights
-custom_weights <- c(1, 4, 6, 8, 10, 12)
+# custom_weights <- c(1, 4, 6, 8, 10, 12)
+custom_weights <- c(0.5, 1, 2, 4, 6, 10)
 
 edge_weights <- function(bin) {
   # Map vessel_bin values to custom_weights
@@ -320,7 +322,9 @@ edge_weights <- function(bin) {
   
 
 # Create color factor using the custom palette
-edge_palette <- c("darkgrey", "#DFC9A1", "#FFE295", "#F1CA78", "#E7A244", "#873300")
+# edge_palette <- c("darkgrey", "#DFC9A1", "#FFE295", "#F1CA78", "#E7A244", "#873300")
+edge_palette <- c("darkgrey", "#873300", "#E7A244", "#F1CA78", "#FFE295", "#DFC9A1")
+
 edge_pal     <- colorFactor(palette = edge_palette, edge_data.list2[[i]]$weight_bin)
 
   
@@ -329,23 +333,78 @@ edge_pal     <- colorFactor(palette = edge_palette, edge_data.list2[[i]]$weight_
 # Plot
 
 ```{r Plot in Leaflet}
+bin_labels <- c("<0.00001", "0.00001 - 0.001", "0.001 - 0.01",
+                "0.01 - 0.1", "0.1 - 0.25", ">0.25")
+
+grp_charybdis <- "<i>Charybdis japonica</i>"
+grp_sabella   <- "<i>Sabella spallanzanii</i>"
+grp_asterias  <- "<i>Asterias amurensis</i>"
+
+# colorFactor assigns palette colours in factor-level order, so this matches the map
+bin_cols <- setNames(edge_palette, bin_labels)
+
+legend_rows <- sapply(seq_along(bin_labels), function(k) {
+  d     <- node_custom_weights[k] * 2                       # radius (px) -> diameter
+  label <- gsub(">", "&gt;", gsub("<", "&lt;", bin_labels[k]))
+  paste0(
+    '<tr>',
+    # node symbol, same size and colour as on the map
+    '<td style="text-align:center; width:44px;">',
+      '<span style="display:inline-block; width:', d, 'px; height:', d, 'px;',
+      ' border-radius:50%; background:', bin_cols[k], ';',
+      ' border:1px solid black; opacity:0.9; vertical-align:middle;"></span></td>',
+    # edge symbol, same weight and colour as on the map
+    '<td style="width:44px;">',
+      '<span style="display:inline-block; width:30px; height:0;',
+      ' border-top:', custom_weights[k], 'px solid ', bin_cols[k], ';',
+      ' opacity:0.7; vertical-align:middle;"></span></td>',
+    '<td style="padding-left:4px;">', label, '</td>',
+    '</tr>')
+})
+
+map_legend <- HTML(paste0(
+  '<div style="background:white; padding:8px; border-radius:5px; font-size:12px; line-height:1.4;">',
+    '<b>Average Connectivity (2012-2021)</b><br>',
+    '<table style="border-collapse:collapse;">',
+      # release point row, same column as the node symbols
+      '<tr>',
+        '<td style="text-align:center; width:44px; padding:4px 0;">',
+          '<span style="display:inline-block; width:20px; height:20px; border-radius:50%;',
+          ' background:#C2185B; opacity:0.8; border:1px solid black;',
+          ' vertical-align:middle;"></span></td>',
+        '<td></td>',
+        '<td style="padding-left:4px; white-space:nowrap;">Release point</td>',
+      '</tr>',
+      # column headers
+      '<tr style="font-size:11px; color:#555;">',
+        '<td style="text-align:center; white-space:nowrap;">Node<br>(in-strength)</td>',
+        '<td style="padding-left:6px;">Edge</td><td></td></tr>',
+      paste(legend_rows, collapse = ""),
+    '</table>',
+  '</div>'))
+
 # Plot with leaflet
 dispersal_leaflet.plot <- leaflet(options = leafletOptions(maxZoom = 13)) %>%
                             addMapPane("edges",  zIndex = 410) %>%
                             addMapPane("nodes",  zIndex = 420) %>%
                             addMapPane("release_points", zIndex = 450) %>%   # highest = always on top
-                            addProviderTiles(providers$OpenStreetMap.Mapnik, group = "OSM Mapnik") %>%
-                            setView(173.40, -40, zoom = 4) %>%
-                            addControl(html = "<div id='map-title' style='font-weight: bold;'>Dispersal of NIS Larvae from Entry Points into NZ </div>", 
+                            addProviderTiles(providers$OpenStreetMap.Mapnik, group = "Light") %>%
+                            # addProviderTiles(providers$CartoDB.PositronNoLabels, group = "Light") %>%
+                            addProviderTiles(providers$Esri.OceanBasemap,        group = "Ocean") %>%
+                            addProviderTiles(providers$Esri.WorldImagery,        group = "Satellite") %>%
+                            setView(173.40, -41, zoom = 6) %>%
+                            addControl(html = "<div id='map-title' style='font-weight: bold;'>Larval Dispersal of NIS from Entry Points into NZ </div>", 
                                        position = "topright") %>%
                             addScaleBar(position = "bottomright") %>%
-                            addLayersControl(baseGroups = c("Charybdis japonica", 
-                                                           "Sabella spallanzanii",
-                                                           "Asterias amurensis"),
-                                     options = layersControlOptions(collapsed = FALSE)) %>%
+                            addLayersControl(overlayGroups = c(grp_charybdis, grp_sabella, grp_asterias),
+                                             baseGroups    = c("Ocean", "Light", "Satellite"),
+                                             options = layersControlOptions(collapsed = FALSE)) %>%
+                            hideGroup(c(grp_sabella, grp_asterias)) %>% # Hide all but first layer 
                             addEasyButton(easyButton(icon = "fa-globe",
                                                       title = "Reset View",
                                                       onClick = JS("function(btn, map){ map.setView([-40, 173.40], 4); }"))) %>%
+                        addControl(html = "<div id='map-title'>Author: Kyle Hilliam</div>",
+                                          position = "bottomleft") %>%
                             addMiniMap(tiles = providers$OpenStreetMap.Mapnik,  # match the default main map base layer
                                         toggleDisplay = TRUE,
                                         minimized = TRUE,
@@ -366,7 +425,7 @@ for(i in seq_along(charybdis_edges_wgs1984.list)){
                  color = ~edge_pal(weight_bin),
                  opacity = 0.7,
                  weight = ~edge_weights(weight_bin),
-                 group = "Charybdis japonica",
+                 group = grp_charybdis,
                  label = ~ paste0("From ", fromnam, " To ", toname),
                  popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight),
                  options = pathOptions(pane = "edges")) %>% # Charybdis
@@ -374,7 +433,7 @@ for(i in seq_along(charybdis_edges_wgs1984.list)){
                  color = ~edge_pal(weight_bin),
                  opacity = 0.7,
                  weight = ~edge_weights(weight_bin),
-                 group = "Sabella spallanzanii",
+                 group = grp_sabella,
                  label = ~ paste0(" From ", fromnam, " To ", toname),
                  popup = ~ paste0(" From ", fromnam, " To ", toname, ", Connectivity =", weight),
                  options = pathOptions(pane = "edges")) %>% # Sabella
@@ -382,7 +441,7 @@ for(i in seq_along(charybdis_edges_wgs1984.list)){
                  color = ~edge_pal(weight_bin),
                  opacity = 0.7,
                  weight = ~edge_weights(weight_bin),
-                 group = "Asterias amurensis",
+                 group = grp_asterias,
                  label = ~ paste0("From ", fromnam, " To ", toname),
                  popup = ~ paste0("From ", fromnam, " To ", toname, ", Connectivity =", weight),
                  options = pathOptions(pane = "edges"))  # Asterias
@@ -405,7 +464,7 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                opacity     = 0.8,         # outline opacity
                                                label       = ~node_nm,
                                                popup       = ~ paste0(node_nm, ", ", in_strn),
-                                               group       = "Charybdis japonica",
+                                               group       = grp_charybdis,
                                                options     = pathOptions(pane = "nodes"))  %>%
                               addCircleMarkers(data        = sabella_nodes_wgs1984.sf,
                                               radius      = ~ node_sizes(weight_bin),
@@ -417,11 +476,11 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                weight      = 1,         # outline width in pixels
                                                opacity     = 0.8,         # outline opacity
                                                label       = ~node_nm,
-                                              popup = ~ paste0(node_nm, ", ", in_strn),
-                                              group = "Sabella spallanzanii",
+                                              popup        = ~ paste0(node_nm, ", ", in_strn),
+                                              group        = grp_sabella,
                                                options     = pathOptions(pane = "nodes"))  %>%
                               addCircleMarkers(data        = asterias_nodes_wgs1984.sf,
-                                              radius      = ~ node_sizes(weight_bin),
+                                               radius      = ~ node_sizes(weight_bin),
                                                fill        = TRUE,
                                                fillColor   = ~edge_pal(weight_bin),
                                                fillOpacity = 0.8,
@@ -430,17 +489,38 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                weight      = 1,         # outline width in pixels
                                                opacity     = 0.8,         # outline opacity
                                                label       = ~node_nm,
-                                              popup = ~ paste0(node_nm, ", ", in_strn),
-                                              group = "Asterias amurensis",
+                                               popup       = ~ paste0(node_nm, ", ", in_strn),
+                                               group       = grp_asterias,
                                                options     = pathOptions(pane = "nodes"))  %>%
                               addCircleMarkers(data        = release_points.sf,
-                                                radius      = ~ 10,
-                                                color       = "#C2185B",
-                                                fillOpacity = 0.8,
-                                                stroke      = FALSE,
-                                                label       = ~node_nm,
-                                                popup = ~ paste0(node_nm, ", "),
-                                               options     = pathOptions(pane = "release_points"))
+                                               radius      = ~ 10,
+                                               fill        = TRUE,
+                                               fillColor   = "#C2185B",
+                                               stroke      = TRUE,
+                                               color       = "black",   # outline colour
+                                               weight      = 1,         # outline width in pixels
+                                               fillOpacity = 0.8,
+                                               label       = ~node_nm,
+                                               popup = ~ paste0(node_nm, ", "),
+                                               options     = pathOptions(pane = "release_points")) %>%
+                            addControl(map_legend, position = "bottomright") %>%
+  htmlwidgets::onRender("
+    function(el, x) {
+      var ctl  = el.querySelector('.leaflet-control-layers');
+      var base = ctl.querySelector('.leaflet-control-layers-base');
+      var over = ctl.querySelector('.leaflet-control-layers-overlays');
+
+      var t1 = document.createElement('div');
+      t1.innerHTML = '<b>Basemap</b>';
+      t1.style.marginBottom = '2px';
+      base.parentNode.insertBefore(t1, base);
+
+      var t2 = document.createElement('div');
+      t2.innerHTML = '<b>Species</b>';
+      t2.style.marginBottom = '2px';
+      over.parentNode.insertBefore(t2, over);
+    }
+  ")
 
 dispersal_leaflet.plot
 
@@ -450,6 +530,15 @@ dispersal_leaflet.plot
 # Output
 
 ```{r}
-
+if(save_outputs){
+  
+  saveWidget(dispersal_leaflet.plot, 
+             file = "C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersalindex.html", 
+             selfcontained = TRUE)
+  
+  message("Leaflet Map written to index.html")
+  
+  
+}
 ```
 
