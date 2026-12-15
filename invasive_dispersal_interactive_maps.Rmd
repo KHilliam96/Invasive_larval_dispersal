@@ -76,12 +76,19 @@ options(scipen=999)
 ```
 
 ```{r File Locations, include = FALSE}
-project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+# project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
 
 if(Sys.info()["nodename"] == "Control"){
   
   project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
 
+}
+
+if(Sys.info()["nodename"] == "station"){
+  
+  project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
+
+  
 }
 
 if(Sys.info()["nodename"] == "KYLE_LS"){

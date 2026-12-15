@@ -58,18 +58,18 @@ pacman::p_load(igraph)
 pacman::p_load(jsonlite)
 pacman::p_load(leaflet)
 pacman::p_load(gdistance)
-
+pacman::p_load(MSEaC)
 ```
 
 ```{r Set Up Run Info}
 # Set the port and time step to extract
 # species info
 
-# species         <- "Charybdis" # Genus of species
-# target_species  <- "Charybdis japonica"
+species         <- "Charybdis" # Genus of species
+target_species  <- "Charybdis japonica"
 
-species         <- "Sabella" # Genus of species
-target_species  <- "Sabella spallanzanii"
+# species         <- "Sabella" # Genus of species
+# target_species  <- "Sabella spallanzanii"
 
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
@@ -139,13 +139,19 @@ if(species == "Asterias"){
   message("Charybdis Data Loaded")
 }
 
-
 ```
 
 ```{r File Locations, include = FALSE}
-project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
+# project_directory <- "C:/Users/KyleH/OneDrive - Cawthron/PhD/Chapters/Chapter 3 - Larval Dispersal/Data"
 
 if(Sys.info()["nodename"] == "Control"){
+  
+  project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
+
+  
+}
+
+if(Sys.info()["nodename"] == "station"){
   
   project_directory <- "/home/khill/Documents/science/invasiveLarvalDispersalKyle/Data"
 
@@ -158,9 +164,9 @@ if(Sys.info()["nodename"] == "KYLE_LS"){
 
   
 }
+getwd()
 
 setwd(project_directory)
-getwd()
 # Get the date
 
 output_date <- Sys.Date()
@@ -245,11 +251,11 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
 # poly <- st_read(file.path(wip_gis_directory, "substrate_hard_shallow_V1.geojson"))   # use the full path if needed
 # poly.sf <- st_read(file.path(wip_gis_directory, "sub_hard_1000m_15_polygons.shp"))   # use the full path if needed
 poly.sf <- st_read(file.path(wip_gis_directory, "sub_hard_1000m_15_polygons.geojson"))   # use the full path if needed
-
-
-fid  <- poly.sf$FID
-
-gridcode  <- poly.sf$gridcode
+# 
+# 
+# fid  <- poly.sf$FID
+# 
+# gridcode  <- poly.sf$gridcode
 
 ```
 
@@ -278,8 +284,8 @@ ocean <- terra::rast(file.path(wip_gis_directory, "NIWA_1000m_watermask_geo.IMG"
 
 ```{r NZ Coastline}
 # read in shapefile
-NZ.sf <- st_read(file.path(inputs,
-                           "regional-council-2020-generalised_clipped_to_coast_NZTM_pop2018.shp"))
+# NZ.sf <- st_read(file.path(inputs,
+#                            "regional-council-2020-generalised_clipped_to_coast_NZTM_pop2018.shp"))
 ```
 
 ```{r Species Occurence Import}
@@ -289,7 +295,7 @@ species_nodes.df <- read.csv(file.path(inputs,
 ```
 
 ```{r Import Nodes}
-nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
+# nodes.sf <- st_read(file.path(inputs, "Nodes_condensed_NZ_V4b.shp"))
 ```
 
 [, ], # Bay of Islands - 
@@ -320,7 +326,7 @@ ow_dist.df <- read.csv(file.path(inputs, "combined_distance_matrix_V2.csv"))
 ```
 
 ```{r Import Habitat Points}
-habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2024-07-19.shp"))
+# habitat_points.sf <- st_read(file.path(wip_gis_directory, "hard_substrate_12.5_2024-07-19.shp"))
 ```
 
 # Explore & Manipulate
@@ -410,7 +416,6 @@ gridcode_poly_nodes.sf <- fid_poly_nodes.sf %>%
             .groups = "drop") %>%
   mutate(cent_grid = st_centroid(geometry))
 ```
-
 
 ```{r Create DF with release groups and Name + Year}
 years <- 2012:2021
@@ -523,9 +528,6 @@ habitat_nodes.df <- gridcode_poly_nodes.sf %>%
                                   dplyr::select(nID, node_name, lat, lon) %>%
                                   mutate(nID = (nID + portId))
 
-
-
-
 release_points.df <- pts.sf %>%
                               dplyr::mutate(lat = unlist(map(pts.sf$geometry,2)),
                                             lon = unlist(map(pts.sf$geometry,1))) %>%
@@ -562,19 +564,19 @@ ocean_2193 <- terra::project(ocean_rot, "EPSG:2193", method = "bilinear")   # "n
 plot(ocean_2193)
 
 system.time(ocean2 <- subst(ocean_2193, 0, NA))
-# 
-# plot(ocean2)                                               # have a look
-# 
-# # Create Transition layer
-# ocean2_r <- raster::raster(ocean2)   # SpatRaster -> RasterLayer
-# class(ocean2_r)                      # "RasterLayer"
-# 
-# # system.time(transOcean <- transition(ocean2_r, mean, 8))                 # Turn raster into transition layer - takes 367.37  seconds
-# # saveRDS(transOcean, file.path(wip_r_directory, "transOcean_1000m.rds"))              # save out the transition layer so you can load it later
-# transOcean <-  readRDS(file.path(wip_r_directory, "transOcean_1000m.rds"))
-# plot(raster(transOcean))                                  # have a look
-# remove(ocean)
-# gc()
+
+plot(ocean2)                                               # have a look
+
+# Create Transition layer
+ocean2_r <- raster::raster(ocean2)   # SpatRaster -> RasterLayer
+class(ocean2_r)                      # "RasterLayer"
+
+# system.time(transOcean <- transition(ocean2_r, mean, 8))                 # Turn raster into transition layer - takes 367.37  seconds
+# saveRDS(transOcean, file.path(wip_r_directory, "transOcean_1000m.rds"))              # save out the transition layer so you can load it later
+transOcean <-  readRDS(file.path(wip_r_directory, "transOcean_1000m.rds"))
+plot(raster(transOcean))                                  # have a look
+remove(ocean)
+gc()
 
 # Correct transition layer
 # system.time(NIWA_trans <- geoCorrection(transOcean, type = "c"))                     # type c for E/W correction only - 54.04 seconds
@@ -651,12 +653,12 @@ gc()
 ```
 
 ```{r Overwater Calc}
-# Create distance matrix with over water distance 
-# system.time(OW.dist <- gdistance::costDistance(NIWA_trans, 
+# # Create distance matrix with over water distance 
+# system.time(OW.dist <- gdistance::costDistance(NIWA_trans,
 #                                                fromCoords = release_sites.sp,
 #                                                toCoords = habitat_sites.sp)) # Run the overwater calc with sites sp object and water mask transition layer - 140.45 seconds
-
-# Dist
+# 
+# # Dist
 # saveRDS(OW.dist, file.path(wip_r_directory, paste0("OW.dist_1000m_mask_", version, ".rds")))
 OW.dist <- readRDS(file.path(wip_r_directory, paste0("OW.dist_1000m_mask_", version, ".rds")))
 class(OW.dist)
