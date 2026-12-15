@@ -510,12 +510,14 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
                                                popup = ~ paste0(node_nm, ", "),
                                                options     = pathOptions(pane = "release_points")) %>%
                             addControl(map_legend, position = "bottomright") %>%
-  htmlwidgets::onRender("
+      htmlwidgets::onRender("
     function(el, x) {
+      var map  = this;
       var ctl  = el.querySelector('.leaflet-control-layers');
       var base = ctl.querySelector('.leaflet-control-layers-base');
       var over = ctl.querySelector('.leaflet-control-layers-overlays');
 
+      // Titles
       var t1 = document.createElement('div');
       t1.innerHTML = '<b>Basemap</b>';
       t1.style.marginBottom = '2px';
@@ -525,6 +527,21 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
       t2.innerHTML = '<b>Species</b>';
       t2.style.marginBottom = '2px';
       over.parentNode.insertBefore(t2, over);
+
+      // Radio-like behaviour: ticking a species unticks the previous one
+      over.addEventListener('change', function(e) {
+        var changed = e.target;
+        if (!changed.checked) return;            // only act when a box is ticked
+
+        setTimeout(function() {
+          over.querySelectorAll('input.leaflet-control-layers-selector')
+              .forEach(function(inp) {
+                if (inp !== changed && inp.checked) {
+                  inp.click();                   // removes that species' layers
+                }
+              });
+        }, 0);
+      });
     }
   ")
 
