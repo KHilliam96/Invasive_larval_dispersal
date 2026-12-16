@@ -65,8 +65,8 @@ pacman::p_load(MSEaC)
 # Set the port and time step to extract
 # species info
 
-species         <- "Charybdis" # Genus of species
-target_species  <- "Charybdis japonica"
+# species         <- "Charybdis" # Genus of species
+# target_species  <- "Charybdis japonica"
 
 # species         <- "Sabella" # Genus of species
 # target_species  <- "Sabella spallanzanii"
@@ -74,8 +74,8 @@ target_species  <- "Charybdis japonica"
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
 # 
-# species         <- "Asterias" # Genus of species
-# target_species  <- "Asterias amurensis"
+species         <- "Asterias" # Genus of species
+target_species  <- "Asterias amurensis"
 
 # port info
 portId    <- 21 # Number of release points
@@ -242,6 +242,24 @@ if (!"5_manuscriptFigures" %in% basename(list.dirs(project_directory))) { # Chec
   
   
 }
+
+
+# Create a directory to store all supplementary figures
+
+supporting_directory <- file.path(project_directory, "6_supportingFigures")
+
+if (!"6_supportingFigures" %in% basename(list.dirs(project_directory))) { # Check folder has not already been created
+  
+  dir.create(supporting_directory)
+  
+  print("creating directory to store supporting figures")
+  
+} else {
+  
+  print("found existing supporting directory")
+  
+  
+}  
 
 ```
 
@@ -551,13 +569,13 @@ nid.df <- combined_nodes.df %>%
 # Import the bathymetry and then create the water mask
 class(ocean)
 
-east <- terra::crop(ocean, ext(160, 180.01, -90, 90))
+east <- terra::crop(ocean, terra::ext(160, 180.01, -90, 90))
 
-west <- terra::crop(ocean, ext(-180, -160, -90, 90))
+west <- terra::crop(ocean, terra::ext(-180, -160, -90, 90))
 west <- terra::shift(west, dx = 360)          # -180..-160 becomes 180..200
 
 ocean_rot <- terra::merge(east, west)
-ext(ocean_rot)                          # x should run roughly 160-200
+terra::ext(ocean_rot)                          # x should run roughly 160-200
 plot(ocean_rot)                         # check there is no seam
 
 ocean_2193 <- terra::project(ocean_rot, "EPSG:2193", method = "bilinear")   # "near" if categorical
@@ -865,6 +883,82 @@ V(real_disp.net)$in_strength <- igraph::strength(real_disp.net, mode = "in")
 V(real_disp.net)$nID <- combined_nodes.df2$nID
 summary(real_disp.net)
 
+```
+
+### Clustering
+
+```{r Cluster Leiden}
+# Constant Potts Model approach for calculating resolution parameter
+r <- quantile(strength(real_disp.net))[2] / (gorder(real_disp.net) - 1)
+
+# resolution <- "small"
+
+real_disp_und.net <- igraph::graph_from_data_frame(d = edgelist.df, 
+                                               vertices = combined_nodes.df2, 
+                                               directed = FALSE)
+
+E(real_disp_und.net)$weight <- edgelist.df$connectivity
+is_weighted(real_disp_und.net)
+
+cluster_leiden <- cluster_leiden(real_disp_und.net,
+                                 weights = E(real_disp_und.net)$weight,
+                                 # resolution_parameter = ifelse(resolution == "small", r*3, r)
+                                 resolution_parameter =  r
+# resolution_parameter = 0.0002
+                                 )
+print(cluster_leiden)
+communities(cluster_leiden)
+
+membership(cluster_leiden)
+
+# plot(cluster_leiden, 
+#      fy.net)
+
+# assign community to nodes in igraph object
+V(real_disp.net)$community <- membership(cluster_leiden)
+summary(real_disp.net)
+
+
+# Create vector of r value, ranging from smaller to larger based on the vector r
+r_val <- as.numeric(r)
+r_vector <- seq((r/10), (r*10), length.out = 1000)
+
+comm.list <- list()
+for(i in seq_along(r_vector)){
+  cluster_leiden <- cluster_leiden(real_disp_und.net,
+                                   weights = E(real_disp_und.net)$weight,
+                                   resolution_parameter = r_vector[i])
+   comm.list[[i]] <- data.frame(r = r_vector[i],
+                                   communities = length(cluster_leiden))
+  
+  print(comm.list[[i]])
+   
+}
+
+comm.df <- as.data.frame(do.call(rbind, comm.list)) %>%
+              mutate(species = species,
+                     r_pick = r_val)
+comm.df
+
+if(save_wip){
+  
+  saveRDS(comm.df, file.path(wip_r_directory, paste0(species, "_r_senstivity_leiden_", version, ".rds")))
+  
+  message(paste0(species, " dispersal stats saved to ", file.path(wip_r_directory, paste0(species, "_r_senstivity_leiden_", version, ".rds"))))
+  
+  
+}
+
+# Plot r value on x axis and communities on y
+ggplot(comm.df, aes(x = r, y = communities)) +
+  geom_line() +
+  geom_point() +
+  labs(title = "Communities vs Resolution Parameter",
+       x = "Resolution Parameter",
+       y = "Communities") +
+  geom_vline(xintercept = r, linetype = "dashed", color = "red") +   # add vertical line at r value
+  geom_vline(xintercept = r*3, linetype = "dashed", color = "blue") +   # add vertical line at r value
+  theme_classic()
 ```
 
 ## Dispersal Stats
@@ -1201,6 +1295,56 @@ leaflet() %>%
             position = "bottomright")
 
 ```
+
+```{r Network Communities}
+# load all RDS files with wip_r_directory in name
+resolution_files <- list.files(wip_r_directory, pattern = paste0("_r_senstivity_leiden_", version), full.names = TRUE)
+
+# Load all RDS files
+resolution_data <- lapply(resolution_files, readRDS)
+
+# Combine all RDS files
+resolution_total.df <- do.call(rbind, resolution_data)
+
+head(resolution_total.df)
+
+pick.df <- resolution_total.df %>%
+  dplyr::distinct(species, r_pick)
+
+resolution_sensitivity.plot <- ggplot(resolution_total.df, aes(x = r, y = communities)) +
+                                  geom_line() +
+                                  geom_point() +
+                                  geom_vline(data = pick.df,
+                                             aes(xintercept = r_pick),
+                                             linetype = "dashed", color = "red") +
+                                  geom_vline(data = pick.df,
+                                             aes(xintercept = r_pick * 3),
+                                             linetype = "dashed", color = "blue") +
+                                  labs(title = "Communities vs Resolution Parameter",
+                                       x = "Resolution Parameter",
+                                       y = "Communities") +
+                                  facet_wrap(~species, 
+                                             scales = "free",
+                                             ncol = 1,
+                                             nrow = 3) +
+                                  theme_classic()
+
+resolution_sensitivity.plot
+
+if(save_outputs == TRUE){
+  
+  ggsave(file.path(supporting_directory,
+                   paste0("leiden_resolution_sensitivity_", version, ".png")),
+         plot = resolution_sensitivity.plot,
+         width = 8, height = 6)
+  
+  message("Combined Leiden Sensitivity Plot Saved")
+
+}
+
+```
+
+
 
 # Outputs
 
