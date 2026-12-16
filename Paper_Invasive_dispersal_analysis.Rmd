@@ -65,8 +65,8 @@ pacman::p_load(MSEaC)
 # Set the port and time step to extract
 # species info
 
-# species         <- "Charybdis" # Genus of species
-# target_species  <- "Charybdis japonica"
+species         <- "Charybdis" # Genus of species
+target_species  <- "Charybdis japonica"
 
 # species         <- "Sabella" # Genus of species
 # target_species  <- "Sabella spallanzanii"
@@ -74,8 +74,8 @@ pacman::p_load(MSEaC)
 # species         <- "Caulerpa" # Genus of species
 # target_species  <- "exotic caulerpa"
 # 
-species         <- "Asterias" # Genus of species
-target_species  <- "Asterias amurensis"
+# species         <- "Asterias" # Genus of species
+# target_species  <- "Asterias amurensis"
 
 # port info
 portId    <- 21 # Number of release points
@@ -921,7 +921,8 @@ summary(real_disp.net)
 
 # Create vector of r value, ranging from smaller to larger based on the vector r
 r_val <- as.numeric(r)
-r_vector <- seq((r/10), (r*10), length.out = 1000)
+r_vector <- seq((r/10), (r*10), 
+                length.out = 1000)
 
 comm.list <- list()
 for(i in seq_along(r_vector)){
@@ -1343,8 +1344,6 @@ if(save_outputs == TRUE){
 }
 
 ```
-
-
 
 # Outputs
 

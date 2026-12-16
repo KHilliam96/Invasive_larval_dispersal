@@ -304,7 +304,73 @@ node_breaks <- c(0, 0.00001, 0.001, 0.01, 0.1, 0.25, Inf)
     return(node_custom_weights[bin])
   }
   
+# Create a color palette based on the number of unique communities
+n_communities <- length(unique(charybdis_nodes_wgs1984.sf$commnty))
+colors <- viridis(n_communities)
+
+charybdis_nodes_wgs1984.sf2 <- charybdis_nodes_wgs1984.sf %>%
+  mutate(comm_col = colors[as.integer(factor(commnty))])
+
+n_communities <- length(unique(asterias_nodes_wgs1984.sf$commnty))
+colors <- viridis(n_communities)
+
+asterias_nodes_wgs1984.sf2 <- asterias_nodes_wgs1984.sf %>%
+  mutate(comm_col = colors[as.integer(factor(commnty))])
+
+n_communities <- length(unique(sabella_nodes_wgs1984.sf$commnty))
+colors <- viridis(n_communities)
+
+sabella_nodes_wgs1984.sf2 <- sabella_nodes_wgs1984.sf %>%
+  mutate(comm_col = colors[as.integer(factor(commnty))])
+
+single_lab <- "Single-member clusters"
+
+make_comm_cols <- function(x) {
+  key   <- as.character(x$commnty)
+  sizes <- table(key)
+  multi <- names(sizes)[sizes > 1]
+  multi <- multi[order(suppressWarnings(as.numeric(multi)), multi)]   # numeric order
+
+  lev  <- c(paste0("Cluster ", multi, " (n=", as.integer(sizes[multi]), ")"), single_lab)
+  cols <- c(viridisLite::viridis(length(multi), end = 0.9), "#BDBDBD")
+
+  x$clus_lab <- ifelse(key %in% multi,
+                       paste0("Cluster ", key, " (n=", as.integer(sizes[key]), ")"),
+                       single_lab)                     # NA communities fall into grey too
+  x$comm_col <- unname(setNames(cols, lev)[x$clus_lab])
+
+  # draw grey singletons first so coloured clusters sit on top
+  x[order(x$clus_lab != single_lab), ]
+}
+
+charybdis_nodes_wgs1984.sf2 <- make_comm_cols(charybdis_nodes_wgs1984.sf)
+sabella_nodes_wgs1984.sf2   <- make_comm_cols(sabella_nodes_wgs1984.sf)
+asterias_nodes_wgs1984.sf2  <- make_comm_cols(asterias_nodes_wgs1984.sf)
+  
 ```
+
+```{r}
+make_comm_polys <- function(x, buffer_m = 5000) {
+  x <- x[x$clus_lab != single_lab, ]                     # multi-member clusters only
+
+  polys <- x %>%
+    sf::st_transform(2193) %>%                           # metres, so the buffer is a real distance
+    group_by(commnty, clus_lab, comm_col) %>%
+    summarise(n_nodes = n(), .groups = "drop")           # points -> one MULTIPOINT per cluster
+
+  sf::st_geometry(polys) <- polys %>%
+    sf::st_geometry() %>%
+    sf::st_convex_hull() %>%
+    sf::st_buffer(buffer_m)                              # gives 2-node/collinear clusters an area
+
+  sf::st_transform(polys, 4326)
+}
+
+charybdis_polys.sf <- make_comm_polys(charybdis_nodes_wgs1984.sf2)
+sabella_polys.sf   <- make_comm_polys(sabella_nodes_wgs1984.sf2)
+asterias_polys.sf  <- make_comm_polys(asterias_nodes_wgs1984.sf2)
+```
+
 
 ```{r Set Up Edge Symbology}
 # Calculate breaks
@@ -393,18 +459,18 @@ map_legend <- HTML(paste0(
 
 ```
 
-
 ```{r Plot in Leaflet}
-
 # Plot with leaflet
 dispersal_leaflet.plot <- leaflet(options = leafletOptions(maxZoom = 13)) %>%
                             addMapPane("edges",  zIndex = 410) %>%
                             addMapPane("nodes",  zIndex = 420) %>%
                             addMapPane("release_points", zIndex = 450) %>%   # highest = always on top
-                            addProviderTiles(providers$OpenStreetMap.Mapnik, group = "Light") %>%
-                            # addProviderTiles(providers$CartoDB.PositronNoLabels, group = "Light") %>%
-                            addProviderTiles(providers$Esri.OceanBasemap,        group = "Ocean") %>%
-                            addProviderTiles(providers$Esri.WorldImagery,        group = "Satellite") %>%
+                            addProviderTiles(providers$OpenStreetMap.Mapnik, 
+                                             group = "Light") %>%
+                            addProviderTiles(providers$Esri.OceanBasemap,    
+                                             group = "Ocean") %>%
+                            addProviderTiles(providers$Esri.WorldImagery,
+                                             group = "Satellite") %>%
                             setView(173.40, -41, zoom = 6) %>%
                             addControl(html = "<div id='map-title' style='font-weight: bold;'>Larval Dispersal of NIS from Entry Points into NZ </div>", 
                                        position = "topright") %>%
@@ -465,64 +531,92 @@ for(i in seq_along(charybdis_edges_wgs1984.list)){
 }
 
 
+sp_groups  <- c(grp_charybdis, grp_sabella, grp_asterias)
+
+# Nodes stay in the species group; a CSS class marks which view they belong to
+add_conn_nodes <- function(map, data, grp) {
+  map %>% addCircleMarkers(data = data,
+                           radius = ~ node_sizes(weight_bin),
+                           fill = TRUE, fillColor = ~edge_pal(weight_bin), fillOpacity = 0.8,
+                           stroke = TRUE, color = "black", weight = 1, opacity = 0.8,
+                           label = ~node_nm,
+                           popup = ~ paste0(node_nm, ", ", in_strn),
+                           group = grp,
+                           options = pathOptions(pane = "nodes", className = "node-conn"))
+}
+
+add_cluster_nodes <- function(map, data, grp, idx) {
+  lg <- unique(sf::st_drop_geometry(data)[, c("clus_lab", "comm_col")])
+  id <- suppressWarnings(as.numeric(sub("^Cluster (\\S+) \\(.*", "\\1", lg$clus_lab)))
+  lg <- lg[order(lg$clus_lab == single_lab, id), ]
+
+  map %>%
+    addCircleMarkers(data = data,
+                     radius = ~ node_sizes(weight_bin),
+                     fill = TRUE, fillColor = ~comm_col, fillOpacity = 0.8,
+                     stroke = TRUE, color = "black", weight = 1, opacity = 0.8,
+                     label = ~ paste0(node_nm, " (", clus_lab, ")"),
+                     popup = ~ paste0(node_nm, ", cluster: ", commnty),
+                     group = grp,
+                     options = pathOptions(pane = "nodes", className = "node-clus")) %>%
+    addLegend(position = "bottomright",
+              colors = lg$comm_col, labels = lg$clus_lab,
+              title = "Cluster", opacity = 0.9,
+              className = paste0("info legend clus-legend clus-legend-", idx))
+}
+
+add_cluster_polys <- function(map, data, grp) {
+  map %>% addPolygons(data = data,
+                      fillColor = ~comm_col, fillOpacity = 0.25,
+                      color = ~comm_col, weight = 2, opacity = 0.8,
+                      label = ~ paste0(clus_lab),
+                      group = grp,
+                      options = pathOptions(pane = "cluster_polys", className = "node-clus"))
+}
+
 dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
-                              addCircleMarkers(data        = charybdis_nodes_wgs1984.sf,
-                                               radius      = ~ node_sizes(weight_bin),
-                                               fill        = TRUE,
-                                               fillColor   = ~edge_pal(weight_bin),
-                                               fillOpacity = 0.8,
-                                               stroke      = TRUE,
-                                               color       = "black",   # outline colour
-                                               weight      = 1,         # outline width in pixels
-                                               opacity     = 0.8,         # outline opacity
-                                               label       = ~node_nm,
-                                               popup       = ~ paste0(node_nm, ", ", in_strn),
-                                               group       = grp_charybdis,
-                                               options     = pathOptions(pane = "nodes"))  %>%
-                              addCircleMarkers(data        = sabella_nodes_wgs1984.sf,
-                                              radius      = ~ node_sizes(weight_bin),
-                                               fill        = TRUE,
-                                               fillColor   = ~edge_pal(weight_bin),
-                                               fillOpacity = 0.8,
-                                               stroke      = TRUE,
-                                               color       = "black",   # outline colour
-                                               weight      = 1,         # outline width in pixels
-                                               opacity     = 0.8,         # outline opacity
-                                               label       = ~node_nm,
-                                              popup        = ~ paste0(node_nm, ", ", in_strn),
-                                              group        = grp_sabella,
-                                               options     = pathOptions(pane = "nodes"))  %>%
-                              addCircleMarkers(data        = asterias_nodes_wgs1984.sf,
-                                               radius      = ~ node_sizes(weight_bin),
-                                               fill        = TRUE,
-                                               fillColor   = ~edge_pal(weight_bin),
-                                               fillOpacity = 0.8,
-                                               stroke      = TRUE,
-                                               color       = "black",   # outline colour
-                                               weight      = 1,         # outline width in pixels
-                                               opacity     = 0.8,         # outline opacity
-                                               label       = ~node_nm,
-                                               popup       = ~ paste0(node_nm, ", ", in_strn),
-                                               group       = grp_asterias,
-                                               options     = pathOptions(pane = "nodes"))  %>%
-                              addCircleMarkers(data        = release_points.sf,
-                                               radius      = ~ 10,
-                                               fill        = TRUE,
-                                               fillColor   = "#C2185B",
-                                               stroke      = TRUE,
-                                               color       = "black",   # outline colour
-                                               weight      = 1,         # outline width in pixels
-                                               fillOpacity = 0.8,
-                                               label       = ~node_nm,
-                                               popup = ~ paste0(node_nm, ", "),
-                                               options     = pathOptions(pane = "release_points")) %>%
-                            addControl(map_legend, position = "bottomright") %>%
-      htmlwidgets::onRender("
+  addMapPane("cluster_polys", zIndex = 405) %>%          # above tiles, below edges (410) and nodes (420)
+  add_cluster_polys(charybdis_polys.sf, grp_charybdis) %>%
+  add_cluster_polys(sabella_polys.sf,   grp_sabella)   %>%
+  add_cluster_polys(asterias_polys.sf,  grp_asterias) %>%
+  add_conn_nodes(charybdis_nodes_wgs1984.sf,
+                 grp_charybdis) %>%
+  add_conn_nodes(sabella_nodes_wgs1984.sf,
+                 grp_sabella)   %>%
+  add_conn_nodes(asterias_nodes_wgs1984.sf,
+                 grp_asterias)  %>%
+  add_cluster_nodes(charybdis_nodes_wgs1984.sf2,
+                    grp_charybdis, 0) %>%
+  add_cluster_nodes(sabella_nodes_wgs1984.sf2,
+                    grp_sabella,   1) %>%
+  add_cluster_nodes(asterias_nodes_wgs1984.sf2,
+                    grp_asterias,  2) %>%
+  addCircleMarkers(data = release_points.sf,
+                   radius = ~ 10, fill = TRUE, fillColor = "#C2185B", fillOpacity = 0.8,
+                   stroke = TRUE, color = "black", weight = 1,
+                   label = ~node_nm, popup = ~ paste0(node_nm, ", "),
+                   options = pathOptions(pane = "release_points")) %>%
+  addControl(htmltools::tags$div(id = "conn-legend", map_legend), position = "bottomright") %>%
+  htmlwidgets::onRender(r"---(
     function(el, x) {
       var map  = this;
       var ctl  = el.querySelector('.leaflet-control-layers');
       var base = ctl.querySelector('.leaflet-control-layers-base');
       var over = ctl.querySelector('.leaflet-control-layers-overlays');
+
+      // CSS: connectivity view by default; "mode-clus" on the map swaps the views
+      var css = document.createElement('style');
+      css.innerHTML =
+        '.node-clus{display:none;}' +
+        '.mode-clus .node-clus{display:inline;}' +
+        '.mode-clus .node-conn{display:none;}' +
+        '.mode-clus .leaflet-edges-pane{display:none;}' +
+        '.clus-legend{display:none;}' +
+        '.mode-clus.sp-0 .clus-legend-0{display:block;}' +
+        '.mode-clus.sp-1 .clus-legend-1{display:block;}' +
+        '.mode-clus.sp-2 .clus-legend-2{display:block;}' +
+        '.mode-clus #conn-legend{display:none;}';
+      document.head.appendChild(css);
 
       // Titles
       var t1 = document.createElement('div');
@@ -535,22 +629,45 @@ dispersal_leaflet.plot <- dispersal_leaflet.plot %>%
       t2.style.marginBottom = '2px';
       over.parentNode.insertBefore(t2, over);
 
-      // Radio-like behaviour: ticking a species unticks the previous one
+      // Radio-like behaviour for species
       over.addEventListener('change', function(e) {
         var changed = e.target;
-        if (!changed.checked) return;            // only act when a box is ticked
-
+        if (!changed.checked) return;
         setTimeout(function() {
           over.querySelectorAll('input.leaflet-control-layers-selector')
               .forEach(function(inp) {
-                if (inp !== changed && inp.checked) {
-                  inp.click();                   // removes that species' layers
-                }
+                if (inp !== changed && inp.checked) { inp.click(); }
               });
         }, 0);
       });
+
+      // Record which species is ticked, as a class on the map (sp-0, sp-1, sp-2)
+      function syncSpecies() {
+        over.querySelectorAll('input.leaflet-control-layers-selector').forEach(function(inp, i) {
+          el.classList.toggle('sp-' + i, inp.checked);
+        });
+      }
+      over.addEventListener('change', function() { setTimeout(syncSpecies, 30); });
+      syncSpecies();
+
+      // Node view switch
+      var modeCtl = L.control({position: 'topright'});
+      modeCtl.onAdd = function() {
+        var div = L.DomUtil.create('div', 'leaflet-control');
+        div.style.cssText = 'background:#fff;padding:6px 10px;border-radius:5px;box-shadow:0 1px 5px rgba(0,0,0,0.4);';
+        div.innerHTML =
+          '<b>Node view</b><br>' +
+          '<label><input type="radio" name="nodemode" value="conn" checked> Larval connectivity</label><br>' +
+          '<label><input type="radio" name="nodemode" value="clus"> Clusters</label>';
+        L.DomEvent.disableClickPropagation(div);
+        div.addEventListener('change', function(e) {
+          el.classList.toggle('mode-clus', e.target.value === 'clus');
+        });
+        return div;
+      };
+      modeCtl.addTo(map);
     }
-  ")
+  )---")
 
 dispersal_leaflet.plot
 
@@ -561,11 +678,31 @@ dispersal_leaflet.plot
 ```{r}
 if(save_outputs){
   
+  if(Sys.info()["nodename"] == "Control"){
+  
+  github_directory <- "/home/khill/GitHub/Invasive_larval_dispersal"
+
+  }
+  
+  if(Sys.info()["nodename"] == "station"){
+    
+    github_directory <- "/home/khill/GitHub/Invasive_larval_dispersal"
+  
+    
+  }
+  
+  if(Sys.info()["nodename"] == "KYLE_LS"){
+    
+    github_directory <- "C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersal"
+  
+    
+  }
+  
   saveWidget(dispersal_leaflet.plot, 
-             file = "C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersal/index.html", 
+             file = file.path(github_directory, "index.html"), 
              selfcontained = TRUE)
   
-  message("Leaflet Map written to C:/Users/KyleHilliam/OneDrive - Sydney Institute of Marine Science/Documents/github/Invasive_larval_dispersal/index.html")
+  message(paste0("Leaflet Map written to ", file.path(github_directory, "index.html")))
   
   
 }
